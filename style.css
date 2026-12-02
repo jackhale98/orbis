@@ -464,4 +464,22 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #sheet .item.self .t1 { font-style: italic; }
 .more.up { display: block; margin: 4px 0 2px; }
 .note { margin-top: 0 !important; margin-bottom: 4px; }
-/* build */
+
+/* ---------- about: downloads & offline ---------- */
+#about .card { max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; width: min(440px, 100%); }
+#dl { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 2px; }
+#dl .sec { margin-top: 14px; }
+#dl p { font-size: 14px; }
+#dl a { color: var(--ink); text-decoration: none; }
+.dl-all { display: flex; justify-content: space-between; align-items: baseline; padding: 11px 14px; margin: 10px 0 6px; border: 1.5px solid var(--ink); border-radius: 4px; font-weight: 700; font-size: 16px; }
+.dl-all span { font-weight: 400; font-style: italic; font-variant-numeric: oldstyle-nums; }
+.dl-readme { display: inline-block; margin: 2px 0 4px; font-style: italic; color: var(--link) !important; border-bottom: 1px dotted currentColor; }
+.dl-g { font-style: italic; color: var(--ink-2); font-size: 14px; margin: 14px 0 2px; border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+.dl-f { display: grid; grid-template-columns: minmax(0, max-content) 1fr auto; column-gap: 6px; align-items: baseline; padding: 7px 0 6px; }
+.dl-f .t1 { font-size: 15.5px; }
+.dl-f .lead { border-bottom: 1px dotted var(--rule); transform: translateY(-4px); }
+.dl-f .yr { font-size: 13.5px; font-style: italic; font-variant-numeric: oldstyle-nums; color: var(--ink-2); white-space: nowrap; }
+.dl-f .t2 { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); }
+.dl-f:active .t1 { text-decoration: underline; }
+.acts.left { justify-content: flex-start; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.acts.left .muted { font-size: 13.5px; }

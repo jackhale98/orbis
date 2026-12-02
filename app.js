@@ -151,7 +151,7 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   if (!store.get('hinted', false)) {
     setTimeout(() => { $('#hint').hidden = false; setTimeout(() => ($('#hint').hidden = true), 4500); store.set('hinted', true); }, 1200);
   }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     const t0 = performance.now(); let reloading = false;
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -2055,7 +2055,58 @@ function randomMoment() {
 $('#btn-random').onclick = randomMoment;
 
 /* ---------------- about ---------------- */
-$('#btn-about').onclick = () => ($('#about').hidden = false);
+$('#btn-about').onclick = () => { $('#about').hidden = false; renderDownloads(); };
+
+/* ---------------- downloads & offline ---------------- */
+const fmtBytes = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(b >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+let dlManifest = null;
+function renderDownloads() {
+  const el = $('#dl');
+  const offline = `<div class="sec">Keep the atlas on this device</div>
+    <p class="muted">Saves every era’s borders, the wars, rulers and places (about 6 MB to download) so Orbis opens fast and works without a connection. Satellite and relief imagery are saved as you look at them.</p>
+    <div class="acts left"><button id="dl-offline">Save for offline use</button><span id="dl-off-status" class="muted"></span></div>`;
+  if (!dlManifest) {
+    el.innerHTML = `<div class="sec">Download the data</div><p class="muted">Loading the list…</p>` + offline;
+    fetchJSON('downloads/manifest.json').then((m) => { dlManifest = m; renderDownloads(); })
+      .catch(() => { el.querySelector('p').textContent = 'The download files are built with each update of the site; they aren’t available here yet.'; });
+  } else {
+    const m = dlManifest, groups = {};
+    for (const f of m.files) (groups[f.group] ||= []).push(f);
+    el.innerHTML = `<div class="sec">Download the data</div>
+      <p class="muted">Everything on the map as tables (CSV) and shapes (GeoJSON), with Wikidata ids so it joins up with other data. Built ${esc(m.built)}. Please credit the sources listed with each file.</p>
+      <a class="dl-all" href="downloads/${m.all.file}" download>All of it, one zip <span>${fmtBytes(m.all.bytes)}</span></a>
+      <a class="dl-readme" href="downloads/${m.readme}" target="_blank" rel="noopener">What every column means (README) ›</a>`
+      + Object.entries(groups).map(([g, fs]) => `<div class="dl-g">${esc(g)}</div>` + fs.map((f) =>
+        `<a class="dl-f" href="downloads/${f.file}" download><span class="t1">${esc(f.title)}</span><span class="lead"></span><span class="yr">${fmtBytes(f.bytes)} · ${esc(f.format.replace(' (zipped)', ' zip'))}</span><span class="t2">${f.rows.toLocaleString()} ${f.format.startsWith('GeoJSON') ? 'shapes' : 'rows'} — ${esc(f.licence.split(' — ')[0])}</span></a>`).join('')).join('')
+      + offline;
+  }
+  wireOffline();
+}
+function wireOffline() {
+  const b = $('#dl-offline'), st = $('#dl-off-status');
+  if (!b) return;
+  const show = async () => {
+    try { const e = await navigator.storage?.estimate?.(); if (e && e.usage) st.textContent = `${fmtBytes(e.usage)} stored on this device`; } catch {}
+  };
+  show();
+  if (!('serviceWorker' in navigator)) { b.disabled = true; st.textContent = 'This browser can’t keep the atlas offline.'; return; }
+  b.onclick = async () => {
+    b.disabled = true; st.textContent = 'Starting…';
+    try { await navigator.storage?.persist?.(); } catch {}
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 8000))]);
+    if (!reg?.active) { b.disabled = false; st.textContent = 'Offline storage isn’t ready yet. Reload the page and try again.'; return; }
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (e) => {
+      const d = e.data;
+      if (d.finished) {
+        b.disabled = false; b.textContent = 'Saved ✓';
+        st.textContent = d.failed ? `${d.total - d.failed} of ${d.total} files saved; try again on a better connection for the rest.` : 'Everything is saved on this device.';
+        setTimeout(show, 1500);
+      } else st.textContent = `Saving… ${Math.round((d.done / d.total) * 100)}%`;
+    };
+    reg.active.postMessage('warm', [ch.port2]);
+  };
+}
 $('#about-close').onclick = () => ($('#about').hidden = true);
 $('#about').addEventListener('click', (e) => e.target.id === 'about' && ($('#about').hidden = true));
 

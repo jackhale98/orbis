@@ -32,6 +32,13 @@ jobs:
           cp -r index.html app.js style.css sw.js manifest.webmanifest icons vendor fonts data _site/
           if [ -d _tiles ]; then mkdir -p _site/tiles && cp -r _tiles/. _site/tiles/ && rm -rf _site/tiles/.git; fi
           touch _site/.nojekyll
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build data downloads (CSV, GeoJSON, zip)
+        run: |
+          pip install --quiet --disable-pip-version-check shapely
+          python3 build/downloads.py _site/downloads
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# (re-run trigger)
 """Population density frames from HYDE 3.3 (Klein Goldewijk et al., Utrecht University, CC BY 4.0).
 
 Runs in GitHub Actions. Finds the baseline population zips on Utrecht's Yoda data portal,

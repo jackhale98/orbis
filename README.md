@@ -50,3 +50,7 @@ Better data for a particular period or region can be layered on top: list it in 
 - **Borders:** `python3 build/borders.py` (reads `build/sources.json`; needs `shapely` and `mapshaper`), then commit `data/`.
 - **Geography:** `python3 build/geography.py`.
 - **Imagery:** the *Build imagery tiles* workflow cuts WebP tiles (`build/imagery.py`) and publishes them to the `tiles` branch, which is merged in at deploy time so `main` stays small.
+
+## Downloading the data
+
+Every deploy builds tidy downloads from the app's data (`build/downloads.py`, run by the Pages workflow): CSV tables for polities, wars, battles, treaties, events, rulers, capitals, succession and city populations, GeoJSON for borders, peoples and Roman roads, a README describing every column and licence, and one zip with everything. They're listed in the app under ⓘ → *Download the data*, and live at `/downloads/` on the site (`downloads/manifest.json` lists them). Files that come from sources with different licences are kept apart.

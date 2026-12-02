@@ -16,7 +16,9 @@ const SHELL = [
 ];
 const DATA = ['data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json']
   .concat([...Array(26).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`))
-  .concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/capitals.json', 'data/rulers.json', 'data/lineage.json']);
+  .concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/capitals.json', 'data/rulers.json', 'data/lineage.json', 'data/roads/roads.json'])
+  .concat(['Open Sans Semibold', 'Open Sans Italic'].flatMap((f) => ['0-255', '256-511', '512-767', '768-1023', '7680-7935', '8192-8447', '9472-9727'].map((r) => `fonts/${f}/${r}.pbf`)))
+  .concat(['400-normal', '400-italic', '700-normal'].flatMap((v) => [`fonts/web/libre-caslon-text-latin-${v}.woff2`, `fonts/web/libre-caslon-text-latin-ext-${v}.woff2`]));
 
 self.addEventListener('install', (e) => {
   // the page has just fetched these, so this is normally served from the HTTP cache
@@ -31,15 +33,23 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-let warming = false;
+// 'warm': fetch everything for offline use, reporting progress on the message port if given
+let warming = null;
 self.addEventListener('message', (e) => {
-  if (e.data !== 'warm' || warming) return;
-  warming = true;
-  e.waitUntil((async () => {
-    const c = await caches.open(DATA_CACHE);
-    for (const u of DATA) { if (!(await c.match(u, { ignoreSearch: true }))) { try { await c.add(u); } catch {} } }
-    warming = false;
-  })());
+  if (e.data !== 'warm') return;
+  const port = e.ports && e.ports[0];
+  warming ||= (async () => {
+    const c = await caches.open(DATA_CACHE), s = await caches.open(VERSION);
+    const all = SHELL.map((u) => [s, u]).concat(DATA.map((u) => [c, u]));
+    let done = 0, failed = 0;
+    for (const [cache, u] of all) {
+      if (!(await cache.match(u, { ignoreSearch: true }))) { try { await cache.add(u); } catch { failed++; } }
+      done++;
+      if (port && done % 3 === 0) port.postMessage({ done, total: all.length });
+    }
+    return { done, total: all.length, failed };
+  })().finally(() => { setTimeout(() => (warming = null), 0); });
+  e.waitUntil(warming.then((r) => port && port.postMessage({ ...r, finished: true })));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -52,6 +62,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/downloads/')) return; // big files: straight from the network
   if (url.pathname.includes('/tiles/') && url.pathname.endsWith('.webp')) {
     e.respondWith(caches.open('orbis-tiles').then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;
