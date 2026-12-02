@@ -137,6 +137,9 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   showLoading(false);
   applyYear(true);
   document.querySelector('.maplibre-ctrl-attrib, .maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+  // the population layer appears in the layers list only once its data has been built
+  const popTog = document.querySelector('#layers input[data-layer="pop"]')?.closest('label');
+  if (popTog) { popTog.hidden = true; loadPop().then((m) => { if (m && m.years?.length) popTog.hidden = false; }); }
   idle(() => {
     fetchJSON('data/places/pleiades.json').then((d) => { ANC = d.places; refreshPlaces(); }).catch(() => {});
     fetchJSON('data/places/cities.json').then((d) => { CITIES = d.cities; refreshPlaces(); }).catch(() => {});
