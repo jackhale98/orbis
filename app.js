@@ -131,7 +131,17 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   if (!store.get('hinted', false)) {
     setTimeout(() => { $('#hint').hidden = false; setTimeout(() => ($('#hint').hidden = true), 4500); store.set('hinted', true); }, 1200);
   }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const t0 = performance.now(); let reloading = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      // A new version took over: reload straight away if we've only just opened, otherwise offer it.
+      if (performance.now() - t0 < 8000) { reloading = true; location.reload(); return; }
+      const t = $('#toast'); t.innerHTML = 'New version available — <b>tap to refresh</b>'; t.hidden = false; t.onclick = () => location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  }
 })();
 
 const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 300));
@@ -730,10 +740,44 @@ function wikiBlock(title) {
 function openSheet(html) {
   $('#sheet-body').innerHTML = html;
   $('#sheet').hidden = false;
+  setPeek(false, true);
   $('#sheet').scrollTop = 0;
 }
+// Collapsed ("peek") sheet: just the title bar, so the globe is free to explore.
+function setPeek(on, quiet) {
+  const sh = $('#sheet');
+  if (sh.classList.contains('peek') === on && quiet) return;
+  sh.classList.toggle('peek', on);
+  $('#sheet-peek').setAttribute('aria-label', on ? 'Expand' : 'Collapse');
+  if (!quiet) padMap();
+}
+$('#sheet-peek').onclick = () => setPeek(!$('#sheet').classList.contains('peek'));
+(() => {
+  // Drag the handle/title down to collapse, up to expand; tap a collapsed sheet to expand.
+  const sh = $('#sheet'); let y0 = null, dy = 0, moved = false;
+  sh.addEventListener('pointerdown', (e) => {
+    const zone = e.target.closest('.grab, .kicker, .sheet-title, .sheet-sub') || (sh.classList.contains('peek') && !e.target.closest('button,a'));
+    if (!zone) return;
+    y0 = e.clientY; dy = 0; moved = false; sh.setPointerCapture(e.pointerId);
+  });
+  sh.addEventListener('pointermove', (e) => {
+    if (y0 == null) return;
+    dy = e.clientY - y0; if (Math.abs(dy) > 6) moved = true;
+    if (moved) sh.style.transform = `translateY(${Math.max(sh.classList.contains('peek') ? -40 : 0, dy)}px)`;
+  });
+  const end = () => {
+    if (y0 == null) return;
+    sh.style.transform = '';
+    const peek = sh.classList.contains('peek');
+    if (!moved && peek) setPeek(false);
+    else if (moved && dy > 45 && !peek) setPeek(true);
+    else if (moved && dy < -25 && peek) setPeek(false);
+    y0 = null;
+  };
+  sh.addEventListener('pointerup', end); sh.addEventListener('pointercancel', end);
+})();
 // Keep the globe centred in the space above the timeline and sheet.
-const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : Math.min($('#sheet').offsetHeight, innerHeight * 0.48) * 0.85, top: 0, left: 0, right: 0 });
+const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : $('#sheet').classList.contains('peek') ? $('#sheet').offsetHeight * 0.6 : Math.min($('#sheet').offsetHeight, innerHeight * 0.48) * 0.85, top: 0, left: 0, right: 0 });
 function padMap() { map.easeTo({ padding: sheetPad(), duration: 300 }); }
 function closeSheet() {
   $('#sheet').hidden = true;

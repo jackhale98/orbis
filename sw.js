@@ -42,7 +42,12 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
-    if (hit) { if (isData || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) net.catch(() => {}); return hit; }
+    const shell = !url.pathname.includes('/vendor/') && (url.pathname.endsWith('/') || /\.(html|js|css|webmanifest)$/.test(url.pathname));
+    if (shell && hit) {
+      // app shell: try the network briefly so updates show up, fall back to the cache offline
+      return Promise.race([net, new Promise((r) => setTimeout(() => r(hit), 1500))]).catch(() => hit);
+    }
+    if (hit) { if (isData) net.catch(() => {}); return hit; }
     return net;
   }));
 });

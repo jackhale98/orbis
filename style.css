@@ -199,3 +199,15 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #months button.has i { position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--battle); }
 #months button.on { background: #4f8cff; color: #fff; }
 #months button.on i { background: #fff; }
+
+#sheet { transition: max-height .22s ease; touch-action: pan-y; }
+.grab { height: 5px; margin: 2px auto 10px; box-shadow: 0 0 0 12px transparent; cursor: grab; }
+.peekbtn { right: 48px; display: grid; place-items: center; }
+.peekbtn svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+#sheet.peek { max-height: calc(74px + 18px); overflow: hidden; cursor: pointer; }
+#sheet.peek .peekbtn svg { transform: rotate(180deg); }
+#sheet.peek #sheet-body > *:not(.kicker):not(.sheet-title) { display: none; }
+#sheet.peek .sheet-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 18px; margin-right: 84px; }
+#sheet.peek .kicker { margin-right: 84px; white-space: nowrap; overflow: hidden; }
+#sheet .sheet-title { margin-right: 84px; }
+#toast { cursor: pointer; }
