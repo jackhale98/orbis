@@ -451,14 +451,15 @@ function saveSoon() {
   }, 400);
 }
 map.on('moveend', saveSoon);
-// Frosted-glass blur is re-rendered every frame the map moves; switch it off while moving.
-map.on('movestart', () => document.body.classList.add('moving'));
-map.on('moveend', () => document.body.classList.remove('moving'));
+
 
 /* ---------------- interactions: wars, battles, treaties ---------------- */
 let actorQ = [];
 let warBattles = new Map(), warBattlesYear = new Map();
 function indexEvents() {
+  // Items Wikidata has no English name for (title is just an id) aren't useful on the map.
+  const named = (x) => !/^Q\d+$/.test(x[1]);
+  E.treaties = E.treaties.filter(named); E.battles = E.battles.filter(named); E.events = (E.events || []).filter(named);
   actorQ = E.actors.map((a) => a[0]);
   warBattles = new Map(); warBattlesYear = new Map();
   E.battles.forEach((b, i) => {
@@ -523,11 +524,11 @@ function addInteractionLayers() {
   for (const s of ['wars', 'hubs', 'battles', 'treaties', 'kevents', 'selpt']) map.addSource(s, { type: 'geojson', data: FC([]) });
   map.addLayer({ id: 'selpt', type: 'circle', source: 'selpt', paint: { 'circle-radius': 9, 'circle-color': 'rgba(255,255,255,0.15)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } }, 'z-label');
   const kcol = ['match', ['get', 'k'], ...Object.entries(EV_KIND).flatMap(([k, v]) => [k, v[1]]), COL.event];
-  map.addLayer({ id: 'kev-glow', type: 'circle', source: 'kevents', paint: { 'circle-radius': 12, 'circle-color': kcol, 'circle-blur': 1, 'circle-opacity': ['case', ['get', 'dim'], 0, 0.35] } }, 'z-events');
-  map.addLayer({ id: 'kev', type: 'circle', source: 'kevents', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'imp'], 0, 4, 1, 6.5], 'circle-color': kcol,
-    'circle-stroke-color': '#1a1030', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['get', 'dim'], 0.3, 1] } }, 'z-events');
-  map.addLayer({ id: 'kev-lbl', type: 'symbol', source: 'kevents', minzoom: 2.6,
-    layout: { 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'imp']] },
+  map.addLayer({ id: 'kev-glow', type: 'circle', source: 'kevents', paint: { 'circle-radius': 16, 'circle-color': kcol, 'circle-blur': 1, 'circle-opacity': ['case', ['get', 'dim'], 0, 0.5] } }, 'z-events');
+  map.addLayer({ id: 'kev', type: 'circle', source: 'kevents', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'imp'], 0, 5.5, 1, 8.5], 'circle-color': kcol,
+    'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2, 'circle-opacity': ['case', ['get', 'dim'], 0.3, 1], 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.3, 1] } }, 'z-events');
+  map.addLayer({ id: 'kev-lbl', type: 'symbol', source: 'kevents', minzoom: 2,
+    layout: { 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'imp']] },
     paint: { 'text-color': kcol, 'text-halo-color': 'rgba(12,8,24,.85)', 'text-halo-width': 1.2 } }, 'z-label');
   const W = (lo, hi) => ['interpolate', ['linear'], ['get', 'imp'], 0, lo, 1, hi];
   map.addLayer({ id: 'war-glow', type: 'line', source: 'wars', layout: { 'line-cap': 'round' },
@@ -864,6 +865,12 @@ $('#sheet-close').onclick = () => closeSheet();
 let sheetT = null;
 function refreshSheetSoon() { clearTimeout(sheetT); sheetT = setTimeout(() => S.sel && renderSel(true), S.dragging || S.playing ? 250 : 0); }
 
+// Years in a sheet are buttons: tap to jump the timeline there.
+const ylink = (y, label) => `<button class="ylink" data-act="year:${y}">${esc(label || yStr(y))}</button>`;
+function ylinks(a, b) {
+  if (a === b || b == null) return ylink(a);
+  return `${ylink(a)}<span class="ydash">–</span>${ylink(b)}`;
+}
 function itemHTML({ act, color, t1, t2, yr, icon }) {
   return `<button class="item" data-act="${esc(act)}">${icon ? `<span class="ricon" style="color:${color}">${icon}</span>` : `<span class="dot" style="background:${color}"></span>`}
     <span class="tx"><div class="t1">${esc(t1)}</div>${t2 ? `<div class="t2">${esc(t2)}</div>` : ''}</span>${yr ? `<span class="yr">${esc(yr)}</span>` : ''}</button>`;
@@ -951,7 +958,7 @@ function renderSel(update) {
     const rowsNow = polityRowsNow(sel.n);
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
     const kd = P.rows[sel.row][3];
-    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory (people, culture or state)' : 'Polity'} · ${span(sp[0], sp[1])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory' : 'Polity'} · ${ylinks(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
     h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? ` · part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
@@ -978,7 +985,7 @@ function renderSel(update) {
   } else if (sel.type === 'war') {
     const W = E.wars[sel.id];
     const yy = Math.max(W[2], Math.min(W[3], y));
-    h += `<div class="kicker"><span class="dot war"></span>War · ${span(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
+    h += `<div class="kicker"><span class="dot war"></span>War · ${ylinks(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
     h += `<div class="sheet-sub">${y < W[2] ? `Starts in ${W[2] - y} years` : y > W[3] ? `Ended ${y - W[3]} years ago` : `Year ${y - W[2] + 1} of ${W[3] - W[2] + 1}`}</div>`;
     h += `<div class="sec">Participants</div>${actorChips(W[7], yy, COL.war, 30) || '<div class="empty">Not recorded</div>'}`;
     h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
@@ -989,22 +996,22 @@ function renderSel(update) {
     if (!(y >= W[2] && y <= W[3])) h += `<button class="more" data-act="year:${W[2]}">Jump to the start (${yStr(W[2])}) ›</button>`;
   } else if (sel.type === 'battle') {
     const B = E.battles[sel.id];
-    h += `<div class="kicker"><span class="dot battle"></span>Battle · ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${yStr(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
+    h += `<div class="kicker"><span class="dot battle"></span>Battle · ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${ylink(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
     if (B[5] >= 0) h += `<div class="sheet-sub">Part of <a href="#" data-act="war:${B[5]}">${esc(E.wars[B[5]][1])}</a></div>`;
     if (B[7].length) h += actorChips(B[7], B[2], COL.battle, 20);
     h += `<div data-wiki="${esc(B[1])}">${wikiBlock(B[1])}</div>`;
   } else if (sel.type === 'treaty') {
     const T = E.treaties[sel.id];
-    h += `<div class="kicker"><span class="dot treaty"></span>Treaty · ${yStr(T[2])}</div><div class="sheet-title">${esc(T[1])}</div>`;
+    h += `<div class="kicker"><span class="dot treaty"></span>Treaty · ${ylink(T[2])}</div><div class="sheet-title">${esc(T[1])}</div>`;
     h += `<div class="sec">Parties</div>${actorChips(T[6], T[2], COL.treaty, 30)}`;
     h += `<div data-wiki="${esc(T[1])}">${wikiBlock(T[1])}</div>`;
   } else if (sel.type === 'rel') {
     const r = P.rows[sel.id];
-    h += `<div class="kicker"><span class="dot ally"></span>Alliance / union · ${span(r[1], r[2])}</div><div class="sheet-title">${esc(P.names[r[0]][0])}</div>`;
+    h += `<div class="kicker"><span class="dot ally"></span>Alliance / union · ${ylinks(r[1], r[2])}</div><div class="sheet-title">${esc(P.names[r[0]][0])}</div>`;
     h += `<div class="sec">Members</div>` + (r[9] || []).map((c) => itemHTML({ act: 'name:' + c, color: COL.ally, t1: P.names[c][0] })).join('');
   } else if (sel.type === 'event') {
     const ev = E.events[sel.id], [kname, kcol] = EV_KIND[ev[8]] || EV_KIND.event;
-    h += `<div class="kicker"><span class="dot" style="background:${kcol}"></span>${kname} · ${span(ev[2], ev[3])}</div><div class="sheet-title">${esc(ev[1])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:${kcol}"></span>${kname} · ${ylinks(ev[2], ev[3])}</div><div class="sheet-title">${esc(ev[1])}</div>`;
     if (ev[7].length) h += `<div class="sec">Involved</div>` + actorChips(ev[7], ev[2], kcol);
     h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1])}</div>`;
   } else if (sel.type === 'year') {
@@ -1022,7 +1029,7 @@ function renderSel(update) {
   } else if (sel.type === 'city') {
     const c = CITIES[sel.id], p = popAt(c[3], y);
     h += `<div class="kicker"><span class="dot" style="background:#ffd98a"></span>City</div><div class="sheet-title">${esc(c[0])}</div>`;
-    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`}</div>`;
+    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`} · estimates ${ylinks(c[3][0], c[3][c[3].length - 2])}</div>`;
     h += sparkline(c[3], y);
     const held = heldBy([c[1], c[2]], y);
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
@@ -1032,7 +1039,7 @@ function renderSel(update) {
   } else if (sel.type === 'anc') {
     const a = ANC[sel.id];
     h += `<div class="kicker"><span class="dot" style="background:#e8d6ad"></span>Ancient place · ${PTYPE[a[5]] || 'Place'}</div><div class="sheet-title">${esc(a[0])}</div>`;
-    h += `<div class="sheet-sub">Attested ${esc(span(a[3], a[4]))}</div>`;
+    h += `<div class="sheet-sub">Attested ${ylinks(a[3], a[4])}</div>`;
     const held = heldBy([a[1], a[2]], y);
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
     if (!sel.wiki) sel.wiki = wikiTitle({ name: a[0].split('/')[0].replace(/[\[\]‘’]/g, ''), hint: 'ancient' });
@@ -1133,7 +1140,7 @@ function doAct(act) {
   } else if (k === 'name') {
     selectName(i);
   } else if (k === 'year') {
-    setYear(i);
+    stopPlay(); setYear(i); applyYear(true);
   }
 }
 
@@ -1225,13 +1232,17 @@ function monthsWithData(y) {
 // month-dated items. Overlaying the map means nothing else moves when it appears.
 let monthsYear = null;
 const rail = $('#monthrail');
+const anyMonthsCache = new Map();
+const anyMonths = (y) => { if (!E) return false; if (!anyMonthsCache.has(y)) anyMonthsCache.set(y, monthsWithData(y).slice(1).some(Boolean)); return anyMonthsCache.get(y); };
+function nearMonths(y) { for (let d = 0; d <= 15; d++) if (anyMonths(y - d) || anyMonths(y + d)) return true; return false; }
 rail.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}">${m}<i></i></button>`).join('');
 function renderMonths() {
   const y = S.year;
   if (monthsYear !== y) {
     monthsYear = y;
     const has = monthsWithData(y);
-    rail.classList.toggle('show', has.slice(1).some(Boolean));
+    // Stay visible while nearby years have month data, so it doesn't flicker during playback.
+    rail.classList.toggle('show', nearMonths(y));
     rail.querySelectorAll('button').forEach((b) => { const m = +b.dataset.m; b.classList.toggle('has', m > 0 && has[m] > 0); });
   }
   rail.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.m === S.month));
@@ -1322,38 +1333,88 @@ stepper($('#next'), 1);
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 let speed = store.get('speed', 1);
 if (!SPEEDS.includes(speed)) speed = 1;
+let playDir = store.get('dir', 1) === -1 ? -1 : 1;
 const speedLabel = (v) => (v === 0.1 ? '⅒×' : v === 0.25 ? '¼×' : v === 0.5 ? '½×' : v + '×');
-$('#speed').textContent = speedLabel(speed);
-$('#speed').onclick = () => {
-  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-  store.set('speed', speed); $('#speed').textContent = speedLabel(speed);
+function setSpeed(v) {
+  speed = v; store.set('speed', v); $('#speed').textContent = speedLabel(v);
   if (S.playing) playPos = yearToPos(S.year);
-};
-let playRaf = null, playLast = 0, playPos = 0, playAcc = 0;
+}
+function setDir(d) {
+  playDir = d; store.set('dir', d);
+  $('#play').classList.toggle('rev', d < 0);
+  $('#play').setAttribute('aria-label', d < 0 ? 'Play backwards' : 'Play');
+}
+setSpeed(speed); setDir(playDir);
+
+// Long-press menus (speed, play direction). A short tap keeps its normal action.
+function longPress(el, onLong) {
+  let t = null, fired = false;
+  el.addEventListener('pointerdown', () => { fired = false; clearTimeout(t); t = setTimeout(() => { fired = true; navigator.vibrate?.(10); onLong(); }, 420); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => clearTimeout(t)));
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+}
+function openMenu(anchor, title, items) {
+  const m = $('#menu');
+  m.innerHTML = `<div class="pop-title">${title}</div>` + items.map((it, i) =>
+    `<button data-i="${i}" class="${it.on ? 'on' : ''}"><span>${it.label}</span>${it.on ? '<b>✓</b>' : ''}</button>`).join('');
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  m.style.bottom = innerHeight - r.top + 10 + 'px';
+  m.onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; m.hidden = true; items[+b.dataset.i].run(); };
+}
+document.addEventListener('pointerdown', (e) => { if (!$('#menu').hidden && !e.target.closest('#menu')) $('#menu').hidden = true; }, true);
+
+$('#speed').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]);
+longPress($('#speed'), () => openMenu($('#speed'), 'Playback speed',
+  SPEEDS.slice().reverse().map((v) => ({ label: `${speedLabel(v)}<small>${v <= 0.25 ? 'month by month' : v < 1 ? 'year by year' : v === 1 ? 'normal' : 'faster'}</small>`, on: v === speed, run: () => setSpeed(v) }))));
+longPress($('#play'), () => openMenu($('#play'), 'Play',
+  [{ label: '▶&nbsp; Forward in time', on: playDir > 0, run: () => { setDir(1); stopPlay(); startPlay(); } },
+   { label: '◀&nbsp; Backward in time', on: playDir < 0, run: () => { setDir(-1); stopPlay(); startPlay(); } }]));
+
+let playRaf = null, playLast = 0, playPos = 0;
+const nextYear = (y, d) => { let n = y + d; if (n === 0) n = d; return n; };
+const monthList = (y) => { const h = monthsWithData(y); const out = []; for (let m = 1; m <= 12; m++) if (h[m]) out.push(m); return out; };
+function stepMonth() {
+  // One month forward or back, skipping empty months; years without month data are passed through whole.
+  const ms = monthList(S.year);
+  if (playDir > 0) {
+    const n = ms.find((m) => m > S.month);
+    if (n) return setMonth(n);
+    const y = nextYear(S.year, 1); if (y > MAX_Y) return stopPlay();
+    setYear(y); playPos = yearToPos(y);
+    const f = monthList(y)[0]; if (f) setMonth(f);
+  } else {
+    const p = S.month ? ms.filter((m) => m < S.month).pop() : null;
+    if (p) return setMonth(p);
+    const y = nextYear(S.year, -1); if (y < MIN_Y) return stopPlay();
+    setYear(y); playPos = yearToPos(y);
+    const l = monthList(y).pop(); if (l) setMonth(l);
+  }
+}
 function startPlay() {
-  if (S.year >= MAX_Y) setYear(MIN_Y);
+  if (playDir > 0 && S.year >= MAX_Y) setYear(MIN_Y);
+  if (playDir < 0 && S.year <= MIN_Y) setYear(MAX_Y);
   S.playing = true; $('#play').classList.add('on');
   playPos = yearToPos(S.year); playLast = performance.now();
   let mAcc = 0;
   const loop = (now) => {
+    if (!S.playing) return;
     const dt = Math.min(0.1, (now - playLast) / 1000); playLast = now;
     if (speed <= 0.25 && E) {
-      // Month by month: ~0.25s per month at ¼×, ~0.6s at ⅒×; years without month data are skipped.
-      mAcc += dt; const step = speed === 0.1 ? 0.6 : 0.25;
-      if (mAcc >= step) {
-        mAcc = 0;
-        if (S.month && S.month < 12 && monthsWithData(S.year).slice(S.month + 1).some(Boolean)) setMonth(S.month + 1);
-        else if (!S.month && monthsWithData(S.year).slice(1).some(Boolean)) setMonth(1);
-        else { let y = S.year + 1 === 0 ? 1 : S.year + 1; if (y > MAX_Y) { stopPlay(); return; } setYear(y); playPos = yearToPos(y); }
-      }
+      // Month by month: ~0.25s per month at ¼×, ~0.6s at ⅒×.
+      mAcc += dt;
+      if (mAcc >= (speed === 0.1 ? 0.6 : 0.25)) { mAcc = 0; stepMonth(); }
       playRaf = requestAnimationFrame(loop); return;
     }
-    playPos += dt * 0.011 * speed;
-    let y = posToYear(playPos);
-    // Never skip years at slow speeds: advance by at most one year per step.
-    if (speed <= 0.5 && y > S.year + 1) { y = S.year + 1 === 0 ? 1 : S.year + 1; playPos = yearToPos(y); }
+    playPos += dt * 0.011 * speed * playDir;
     if (playPos >= 1) { setYear(MAX_Y); stopPlay(); return; }
-    if (y !== S.year) setYear(y);
+    if (playPos <= 0) { setYear(MIN_Y); stopPlay(); return; }
+    let y = posToYear(playPos);
+    // Never skip years at slow speeds: at most one year per step.
+    if (speed <= 0.5 && Math.abs(y - S.year) > 1) { y = nextYear(S.year, playDir); playPos = yearToPos(y); }
+    if (y !== S.year) setYear(y, { dir: playDir });
     playRaf = requestAnimationFrame(loop);
   };
   playRaf = requestAnimationFrame(loop);
@@ -1439,19 +1500,19 @@ function addPlaceLayers() {
   const v = S.layers.places ? 'visible' : 'none';
   map.addLayer({ id: 'anc-dot', type: 'circle', source: 'ancient', layout: { visibility: v },
     filter: ['<=', ['get', 't'], ['step', ['zoom'], -1, 2.2, 0, 3.8, 1, 5.2, 2]],
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.8, 6, 3.2], 'circle-color': '#e8d6ad', 'circle-stroke-color': '#2a2110', 'circle-stroke-width': 0.8 } }, 'z-events');
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.8, 6, 3.2], 'circle-color': '#e8d6ad', 'circle-stroke-color': '#2a2110', 'circle-stroke-width': 0.8 } }, 'kev-glow');
   map.addLayer({ id: 'anc-lbl', type: 'symbol', source: 'ancient', layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'],
     'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 7, 12], 'text-offset': [0, 0.7], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['get', 't'] },
     filter: ['<=', ['get', 't'], ['step', ['zoom'], -1, 3, 0, 4.5, 1, 6, 2]],
     paint: { 'text-color': '#efe3c6', 'text-halo-color': 'rgba(20,14,4,.85)', 'text-halo-width': 1.1 } }, 'z-geolabel');
   map.addLayer({ id: 'city-dot', type: 'circle', source: 'cities', layout: { visibility: v, 'circle-sort-key': ['get', 'p'] },
     paint: { 'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'p']], 0, 2, 300, 4.5, 1500, 11],
-      'circle-color': 'rgba(255,240,205,0.85)', 'circle-stroke-color': '#3a2a0a', 'circle-stroke-width': 1 } }, 'z-events');
+      'circle-color': 'rgba(255,240,205,0.7)', 'circle-stroke-color': '#3a2a0a', 'circle-stroke-width': 1 } }, 'kev-glow');
   map.addLayer({ id: 'city-lbl', type: 'symbol', source: 'cities', layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'],
     'text-size': ['interpolate', ['linear'], ['sqrt', ['get', 'p']], 0, 10, 1500, 13.5], 'text-offset': [0, 0.9], 'text-anchor': 'top',
     'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['-', 0, ['get', 'p']] },
     filter: ['>=', ['get', 'p'], ['step', ['zoom'], 200000, 2.5, 60000, 3.5, 15000, 5, 0]],
-    paint: { 'text-color': '#fff4dc', 'text-halo-color': 'rgba(30,20,4,.85)', 'text-halo-width': 1.2 } }, 'z-label');
+    paint: { 'text-color': '#fff4dc', 'text-halo-color': 'rgba(30,20,4,.85)', 'text-halo-width': 1.2 } }, 'kev-lbl');
 }
 function refreshPlaces() {
   if (!map.getSource('cities')) return;

@@ -356,7 +356,8 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
 
 
     def keep(o):
-        return o['s'] is not None and o['s'] <= 2026
+        # needs a date, and a name (items without an English label would show as "Q123")
+        return o['s'] is not None and o['s'] <= 2026 and not re.match(r'^Q\d+$', label(o))
 
 
     actor_list = sorted(actors)
