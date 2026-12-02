@@ -68,7 +68,7 @@ def val(b, k):
 
 
 # Classes: "war" with subclasses; plus a few conflict types that aren't modelled as wars.
-WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495 wd:Q1006311 wd:Q2001676 wd:Q2223653'
+WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495 wd:Q1006311'
 BATTLE_CLASSES = 'wd:Q178561 wd:Q188055 wd:Q1261499 wd:Q4688003'
 TREATY_CLASSES = 'wd:Q131569 wd:Q625298 wd:Q1964131 wd:Q878249'
 # Key historical events (non-war), grouped into the kinds the app can filter by.
