@@ -479,9 +479,9 @@ function addInteractionLayers() {
     paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'imp'], 0, 3.5, 1, 7], 'circle-color': COL.war,
       'circle-stroke-color': '#2a0d05', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['get', 'dim'], 0.25, 1], 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.25, 1] } }, 'z-events');
   map.addLayer({ id: 'battle-glow', type: 'circle', source: 'battles', filter: ['get', 'now'],
-    paint: { 'circle-radius': 13, 'circle-color': COL.battle, 'circle-blur': 1, 'circle-opacity': 0.45 } }, 'z-events');
+    paint: { 'circle-radius': 9, 'circle-color': COL.battle, 'circle-blur': 1, 'circle-opacity': 0.35 } }, 'z-events');
   map.addLayer({ id: 'battle', type: 'circle', source: 'battles',
-    paint: { 'circle-radius': ['case', ['get', 'now'], 5.5, 3.5], 'circle-color': ['case', ['get', 'now'], COL.battle, '#b89a52'],
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['get', 'now'], 3.6, 2.6], 5, ['case', ['get', 'now'], 5.5, 3.5]], 'circle-color': ['case', ['get', 'now'], COL.battle, '#b89a52'],
       'circle-stroke-color': '#241a02', 'circle-stroke-width': 1.2 } }, 'z-events');
   map.addLayer({ id: 'battle-lbl', type: 'symbol', source: 'battles', minzoom: 3.2, filter: ['get', 'now'],
     layout: { 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
@@ -508,7 +508,7 @@ function setEventVisibility() {
   if (S.chunk >= 0) chunkVisible(S.chunk, true);
 }
 
-const MAX_WARS = 36, MAX_BATTLES = 160;
+const MAX_WARS = 36, MAX_BATTLES = 45;
 let current = { wars: [], treaties: [], battles: [], events: [] };
 
 function warGeometry(w, y, feats, hubs, props) {
@@ -549,6 +549,7 @@ function refreshInteractions() {
 
   // Battles: this year (or the selected war's battles so far)
   const bfeats = [];
+  let allBattles = null;
   if (sel?.type === 'war' || sel?.type === 'battle') {
     const wid = sel.type === 'war' ? sel.id : E.battles[sel.id][5];
     for (const b of warBattles.get(wid) || (sel.type === 'battle' ? [sel.id] : [])) {
@@ -560,6 +561,7 @@ function refreshInteractions() {
     const bs = [];
     for (let i = lowerBound(E.battles, y, 2); i < E.battles.length && E.battles[i][2] === y; i++) bs.push(i);
     bs.sort((a, b) => E.battles[b][6] - E.battles[a][6]);
+    allBattles = bs;
     for (const b of bs.slice(0, MAX_BATTLES)) { const B = E.battles[b]; bfeats.push(pt([B[3], B[4]], { b, now: true, nm: B[1] })); }
   }
   map.getSource('battles').setData(FC(bfeats));
@@ -586,7 +588,7 @@ function refreshInteractions() {
   const maxEv = Math.max(1, ...kev.slice(0, 3).map((i) => EV[i][6]));
   map.getSource('kevents').setData(FC(kev.slice(0, 80).map((i) => { const e = EV[i];
     return pt([e[4], e[5]], { e: i, k: e[8], nm: e[1], imp: Math.min(1, Math.sqrt(e[6] / maxEv)), dim: sel?.type === 'event' && sel.id !== i }); })));
-  current = { wars: active, treaties: tl.filter((t) => E.treaties[t][2] <= y), battles: bfeats.map((f) => f.properties.b), events: kev.filter((i) => EV[i][2] <= y) };
+  current = { wars: active, treaties: tl.filter((t) => E.treaties[t][2] <= y), battles: allBattles || bfeats.map((f) => f.properties.b), events: kev.filter((i) => EV[i][2] <= y) };
   updateHappening();
   if (S.sel && S.sel.type !== 'battle' && S.sel.type !== 'treaty') refreshSheetSoon();
   applyHighlight();

@@ -126,6 +126,7 @@ def items(classes, part_of=False, min_sl=0):
                 if val(b, k) and o['e'] is None:
                     o['e'] = year(val(b, k))
             o['c'] = o['c'] or point(val(b, 'c')) or point(val(b, 'lc'))
+            o['own'] = o.get('own') or point(val(b, 'c')) is not None
             o['sl'] = max(o['sl'], int(val(b, 'sl') or 0))
             o['lab'] = o['lab'] or val(b, 'lab')
             o['title'] = o['title'] or val(b, 'title')
@@ -205,8 +206,10 @@ def derive(wars, wp, battles, bp):
             w['s'] = min(bs)
         if w['e'] is None and bs:
             w['e'] = max(bs)
-        if w['c'] is None:
-            pts = [b['c'] for b in war_battles[w['id']] if b['c']]
+        pts = [b['c'] for b in war_battles[w['id']] if b['c']]
+        # Prefer the war's own coordinates; otherwise the centre of its battles beats a
+        # broad "location" (Wikidata often lists continents, e.g. "Africa" for WWI).
+        if not w.get('own') and (w['c'] is None or len(pts) >= 3):
             if pts:
                 w['c'] = (round(sum(p[0] for p in pts) / len(pts), 3), round(sum(p[1] for p in pts) / len(pts), 3))
 
