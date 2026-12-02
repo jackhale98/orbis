@@ -479,7 +479,8 @@ const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineStrin
 const pt = (c, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: props });
 
 function addInteractionLayers() {
-  for (const s of ['wars', 'hubs', 'battles', 'treaties', 'kevents']) map.addSource(s, { type: 'geojson', data: FC([]) });
+  for (const s of ['wars', 'hubs', 'battles', 'treaties', 'kevents', 'selpt']) map.addSource(s, { type: 'geojson', data: FC([]) });
+  map.addLayer({ id: 'selpt', type: 'circle', source: 'selpt', paint: { 'circle-radius': 9, 'circle-color': 'rgba(255,255,255,0.15)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } }, 'z-label');
   const kcol = ['match', ['get', 'k'], ...Object.entries(EV_KIND).flatMap(([k, v]) => [k, v[1]]), COL.event];
   map.addLayer({ id: 'kev-glow', type: 'circle', source: 'kevents', paint: { 'circle-radius': 12, 'circle-color': kcol, 'circle-blur': 1, 'circle-opacity': ['case', ['get', 'dim'], 0, 0.35] } }, 'z-events');
   map.addLayer({ id: 'kev', type: 'circle', source: 'kevents', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'imp'], 0, 4, 1, 6.5], 'circle-color': kcol,
@@ -620,6 +621,8 @@ function refreshInteractions() {
     tfeats.push(pt(at, { t, op }));
   }
   map.getSource('treaties').setData(FC(tfeats));
+  const al = sel?.type === 'actor' ? locate(sel.id, y) : null;
+  map.getSource('selpt').setData(FC(al && al.p ? [pt(al.p, {})] : []));
 
   // Key events happening this year
   const kev = [], EV = E.events || [];
@@ -936,6 +939,16 @@ function renderSel(update) {
     h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1])}</div>`;
   } else if (sel.type === 'year') {
     h += yearPanel(y);
+  } else if (sel.type === 'actor') {
+    const A = E.actors[sel.id], l = locate(sel.id, y);
+    h += `<div class="kicker"><span class="dot war"></span>Participant</div><div class="sheet-title">${esc(A[1])}</div>`;
+    h += `<div class="sheet-sub">No borders mapped for ${esc(yStr(y))}${l && l.p ? ' — marked at its recorded location' : ''}</div>`;
+    const q = /^Q\d+$/.test(A[0]) ? A[0] : null;
+    if (!sel.wiki) sel.wiki = wikiTitle({ q, name: A[1] });
+    h += `<div data-wiki="actor:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'actor:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+    const ws = []; E.wars.forEach((w, i) => { if (w[7].includes(sel.id)) ws.push(i); });
+    if (ws.length) h += `<div class="sec">Wars (${ws.length})</div>` + ws.slice(0, 30).map((w) => itemHTML({ act: 'war:' + w, color: COL.war, t1: E.wars[w][1], yr: span(E.wars[w][2], E.wars[w][3]) })).join('');
+    if (q) h += `<a class="wlink" href="https://www.wikidata.org/wiki/${q}" target="_blank" rel="noopener">Wikidata ›</a>`;
   } else if (sel.type === 'geo') {
     const g = sel.g, kind = GEO_KIND[g.c] || 'Place';
     h += `<div class="kicker"><span class="dot geo"></span>${kind}${g.e ? ` · ${Number(g.e).toLocaleString()} m` : ''}</div><div class="sheet-title">${esc(g.n)}</div>`;
@@ -962,6 +975,7 @@ function selLabel(s) {
   if (s.type === 'event') return E.events[s.id][1];
   if (s.type === 'rel') return P.names[P.rows[s.id][0]][0];
   if (s.type === 'geo') return s.g.n;
+  if (s.type === 'actor') return E.actors[s.id][1];
   if (s.type === 'year') return 'The world in ' + yStr(s.year || S.year);
   return '';
 }
@@ -1008,8 +1022,8 @@ function doAct(act) {
   } else if (k === 'actor') {
     const l = locate(i, S.year);
     if (l && l.row != null) return selectName(P.rows[l.row][0]);
-    if (l && l.p) { map.flyTo({ center: l.p, zoom: Math.max(map.getZoom(), 3), padding: sheetPad(), essential: true }); toast(`${l.name} — no mapped borders for ${yStr(S.year)}`); }
-    else toast(`${E.actors[i][1]} isn't on the map for ${yStr(S.year)}`);
+    // No borders for this participant: give it its own sheet (so "‹ Back" works) and mark where it was.
+    select({ type: 'actor', id: i }, { fly: l && l.p ? l.p : null, zoom: 3 });
   } else if (k === 'back') {
     const prev = S.stack.pop(); if (!prev) return;
     select(prev, { back: true });

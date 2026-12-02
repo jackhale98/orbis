@@ -222,6 +222,28 @@ def derive(wars, wp, battles, bp):
 
 
 
+def expand_blocs(*maps):
+    """Coalitions ("Central Powers", "Allies of World War I") are often the only participants
+    Wikidata lists. Add their member states (P527) — the bloc itself stays too. A participant
+    counts as a bloc if it has parts but no capital and no coordinates of its own."""
+    ids = sorted({p for m in maps for s_ in m.values() for p in s_ if re.match(r'^Q\d+$', p)})
+    qs = [f'''SELECT ?p ?m WHERE {{ VALUES ?p {{ {vals} }} ?p wdt:P527 ?m .
+      FILTER NOT EXISTS {{ ?p wdt:P36 ?cap }} FILTER NOT EXISTS {{ ?p wdt:P625 ?c }} FILTER NOT EXISTS {{ ?m wdt:P31 wd:Q5 }} }}'''
+          for vals in batches(ids)]
+    members = defaultdict(set)
+    for res in run_all(qs):
+        for b in res:
+            members[qid(b['p']['value'])].add(qid(b['m']['value']))
+    blocs = {k: v for k, v in members.items() if len(v) >= 2}
+    n = 0
+    for m in maps:
+        for k, s_ in m.items():
+            add = set().union(*(blocs[p] for p in s_ if p in blocs)) if any(p in blocs for p in s_) else set()
+            if add - s_:
+                n += 1; s_ |= add
+    log(f'  expanded {len(blocs)} coalitions into their members for {n} items')
+
+
 extra_events, extra_ep = {}, {}
 
 
@@ -405,5 +427,6 @@ if __name__ == '__main__':
     credits += merge_extras(wars, wp, battles, bp, treaties, tp, actors)
     events.update(extra_events); ep.update(extra_ep)
     derive(wars, wp, battles, bp)
+    expand_blocs(wp, bp, tp, ep)
     fetch_actors(wp, bp, tp, actors, ep)
     assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events, ep)
