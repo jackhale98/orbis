@@ -64,10 +64,40 @@ EVENT_GROUPS = {
     'disaster': ('wd:Q7944 wd:Q7692360 wd:Q8065 wd:Q168247', 10),   # earthquakes, eruptions, natural disasters, famines
     'epidemic': ('wd:Q44512 wd:Q12184 wd:Q2723958', 6),             # epidemics, pandemics, plague outbreaks
     'exploration': ('wd:Q2401485 wd:Q170584', 6),                   # expeditions, voyages
-    'event': ('wd:Q13418847 wd:Q209715 wd:Q1656682', 12),          # historical events, coronations, events
+    'event': ('wd:Q13418847 wd:Q209715', 10),                       # historical events, coronations
 }
 
-ITEM_BLOCK = '''
+BATCH = 250
+
+
+def ids_of(classes, min_sl=0):
+    """Item ids that are instances of the classes (or of their direct subclasses)."""
+    flt = f'?x wikibase:sitelinks ?sl . FILTER(?sl >= {min_sl})' if min_sl else ''
+    q = f'SELECT DISTINCT ?x WHERE {{ VALUES ?cls {{ {classes} }} ?x wdt:P31/wdt:P279? ?cls . {flt} }}'
+    try:
+        return sorted({qid(b['x']['value']) for b in sparql(q)})
+    except SystemExit:
+        # fall back to one class at a time, direct instances only
+        out = set()
+        for c in classes.split():
+            q = f'SELECT DISTINCT ?x WHERE {{ ?x wdt:P31 {c} . {flt} }}'
+            out |= {qid(b['x']['value']) for b in sparql(q)}
+        return sorted(out)
+
+
+def batches(ids):
+    for i in range(0, len(ids), BATCH):
+        yield ' '.join('wd:' + x for x in ids[i:i + BATCH])
+        time.sleep(0.3)
+
+
+def items(classes, part_of=False, min_sl=0):
+    ids = ids_of(classes, min_sl)
+    print(f'  {len(ids)} items', flush=True)
+    out = {}
+    for vals in batches(ids):
+        q = f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {"?y" if part_of else ""} WHERE {{
+  VALUES ?x {{ {vals} }}
   OPTIONAL {{ ?x wdt:P580 ?s1 }} OPTIONAL {{ ?x wdt:P585 ?s2 }} OPTIONAL {{ ?x wdt:P571 ?s3 }}
   OPTIONAL {{ ?x wdt:P582 ?e1 }} OPTIONAL {{ ?x wdt:P576 ?e2 }}
   OPTIONAL {{ ?x wdt:P625 ?c }}
@@ -75,46 +105,38 @@ ITEM_BLOCK = '''
   OPTIONAL {{ ?x wikibase:sitelinks ?sl }}
   OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
   OPTIONAL {{ ?art schema:about ?x ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title }}
-'''
-
-
-def items(classes, extra=''):
-    q = f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {extra and "?y"} WHERE {{
-  VALUES ?cls {{ {classes} }}
-  ?x wdt:P31/wdt:P279? ?cls .
-  {extra}
-  {ITEM_BLOCK.format()}
+  {"OPTIONAL { ?x wdt:P361 ?y }" if part_of else ""}
 }}'''
-    rows = sparql(q)
-    out = {}
-    for b in rows:
-        x = qid(b['x']['value'])
-        o = out.setdefault(x, {'id': x, 's': None, 'e': None, 'c': None, 'sl': 0, 'lab': None, 'title': None, 'y': set()})
-        for k in ('s1', 's2', 's3'):
-            if val(b, k) and o['s'] is None:
-                o['s'] = year(val(b, k))
-        for k in ('e1', 'e2'):
-            if val(b, k) and o['e'] is None:
-                o['e'] = year(val(b, k))
-        o['c'] = o['c'] or point(val(b, 'c')) or point(val(b, 'lc'))
-        o['sl'] = max(o['sl'], int(val(b, 'sl') or 0))
-        o['lab'] = o['lab'] or val(b, 'lab')
-        o['title'] = o['title'] or val(b, 'title')
-        if val(b, 'y'):
-            o['y'].add(qid(val(b, 'y')))
+        for b in sparql(q):
+            x = qid(b['x']['value'])
+            o = out.setdefault(x, {'id': x, 's': None, 'e': None, 'c': None, 'sl': 0, 'lab': None, 'title': None, 'y': set()})
+            for k in ('s1', 's2', 's3'):
+                if val(b, k) and o['s'] is None:
+                    o['s'] = year(val(b, k))
+            for k in ('e1', 'e2'):
+                if val(b, k) and o['e'] is None:
+                    o['e'] = year(val(b, k))
+            o['c'] = o['c'] or point(val(b, 'c')) or point(val(b, 'lc'))
+            o['sl'] = max(o['sl'], int(val(b, 'sl') or 0))
+            o['lab'] = o['lab'] or val(b, 'lab')
+            o['title'] = o['title'] or val(b, 'title')
+            if val(b, 'y'):
+                o['y'].add(qid(val(b, 'y')))
     return out
 
 
-def links(classes, pattern):
-    q = f'''SELECT DISTINCT ?x ?p WHERE {{
-  VALUES ?cls {{ {classes} }}
-  ?x wdt:P31/wdt:P279? ?cls .
+def links(ids, pattern):
+    """Participants for the given items. `pattern` uses ?x (item) and ?p (participant)."""
+    m = defaultdict(set)
+    ids = sorted(ids)
+    for vals in batches(ids):
+        q = f'''SELECT DISTINCT ?x ?p WHERE {{
+  VALUES ?x {{ {vals} }}
   {pattern}
   FILTER NOT EXISTS {{ ?p wdt:P31 wd:Q5 }}
 }}'''
-    m = defaultdict(set)
-    for b in sparql(q):
-        m[qid(b['x']['value'])].add(qid(b['p']['value']))
+        for b in sparql(q):
+            m[qid(b['x']['value'])].add(qid(b['p']['value']))
     return m
 
 
@@ -122,25 +144,25 @@ def fetch():
     print('wars…', flush=True)
     wars = items(WAR_CLASSES)
     print(' ', len(wars), flush=True)
-    wp = links(WAR_CLASSES, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
+    wp = links(wars, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
     print('  participants for', len(wp), flush=True)
 
     print('battles…', flush=True)
-    battles = items(BATTLE_CLASSES, 'OPTIONAL { ?x wdt:P361 ?y }')
+    battles = items(BATTLE_CLASSES, part_of=True, min_sl=1)
     print(' ', len(battles), flush=True)
-    bp = links(BATTLE_CLASSES, '{ ?x wdt:P710 ?p }')
+    bp = links(battles, '{ ?x wdt:P710 ?p }')
 
     print('treaties…', flush=True)
     treaties = items(TREATY_CLASSES)
     print(' ', len(treaties), flush=True)
-    tp = links(TREATY_CLASSES, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
+    tp = links(treaties, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
 
     events, ep = {}, {}
     for kind, (classes, min_sl) in EVENT_GROUPS.items():
         print(f'events: {kind}…', flush=True)
         try:
-            got = items(classes)
-            links_ = links(classes, '{ ?x wdt:P710 ?p }')
+            got = items(classes, min_sl=min_sl)
+            links_ = links([k for k, o in got.items() if o['c']], '{ ?x wdt:P710 ?p }')
         except SystemExit:
             print('  skipped (query failed)', flush=True); continue
         n = 0
