@@ -56,6 +56,7 @@ const S = {
 
 let P = null;          // polities.json
 let E = null;          // events.json (may be null until loaded / if missing)
+let eventsState = 'loading'; // 'loading' | 'ok' | 'missing'
 let byQid = new Map(); // qid -> [row indices], kind 0/1 only
 let spanByName = [];   // name idx -> [from, to]
 let chunkRows = [];    // chunk -> [row indices]
@@ -122,9 +123,12 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
   setTimeout(() => $('#splash').remove(), 400);
   idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
-  fetchJSON('data/events.json').then((e) => { E = e; indexEvents(); refreshInteractions(); }).catch((e) => {
-    console.warn('events unavailable', e); $('#happening-text').textContent = 'Tap a country to explore';
+  fetchJSON('data/events.json').then((e) => { E = e; eventsState = 'ok'; indexEvents(); refreshInteractions(); if (S.sel) renderSel(true); }).catch((e) => {
+    console.warn('events unavailable', e); eventsState = 'missing'; updateHappening(); if (S.sel) renderSel(true);
   });
+  if (!store.get('hinted', false)) {
+    setTimeout(() => { $('#hint').hidden = false; setTimeout(() => ($('#hint').hidden = true), 4500); store.set('hinted', true); }, 1200);
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 
@@ -554,20 +558,16 @@ function activeRelations(y) {
   return out;
 }
 
+// Badge on the "this year" button: number of wars (red) or other happenings (blue).
 function updateHappening() {
-  const y = S.year, el = $('#happening-text');
-  const parts = [];
-  if (E) {
-    const w = current.wars.length, b = current.battles.length, t = current.treaties.length;
-    if (w) parts.push(`<b class="w">${w}</b> war${w > 1 ? 's' : ''}`);
-    if (b && !S.sel) parts.push(`<b>${b}</b> battle${b > 1 ? 's' : ''}`);
-    if (t) parts.push(`<b class="t">${t}</b> treat${t > 1 ? 'ies' : 'y'}`);
-    const k = (current.events || []).length;
-    if (k) parts.push(`<b class="k">${k}</b> event${k > 1 ? 's' : ''}`);
-  }
-  const rel = activeRelations(y).length;
-  if (rel) parts.push(`<b class="a">${rel}</b> alliance${rel > 1 ? 's' : ''}`);
-  el.innerHTML = (parts.length ? parts.join(' · ') : E ? 'A quiet year — tap a country' : '&nbsp;');
+  const y = S.year, badge = $('#year-badge');
+  const w = E ? current.wars.length : 0;
+  const other = (E ? current.battles.length + current.treaties.length + (current.events || []).length : 0) + activeRelations(y).length;
+  const n = w || other;
+  badge.hidden = !n;
+  badge.textContent = n > 99 ? '99+' : n;
+  badge.classList.toggle('quiet', !w);
+  $('#btn-year').setAttribute('aria-label', `What's happening in ${yStr(y)}: ${w} wars, ${other} other events`);
 }
 
 /* ---------------- highlight ---------------- */
@@ -651,6 +651,7 @@ const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : Math.min($('#sheet').
 function padMap() { map.easeTo({ padding: sheetPad(), duration: 300 }); }
 function closeSheet() {
   $('#sheet').hidden = true;
+  $('#btn-year').classList.remove('on');
   S.yf = 'all';
   padMap();
   S.sel = null;
@@ -678,13 +679,14 @@ function actorChips(list, y, color, max = 10) {
 }
 
 const YF = [['all', 'All'], ['wars', 'Wars'], ['battles', 'Battles'], ['treaties', 'Treaties'], ['alliances', 'Alliances'], ['events', 'Key events']];
+const noEvents = () => (eventsState === 'loading' ? 'Loading wars and events…' : navigator.onLine ? 'War and event data isn\'t available yet.' : 'War and event data hasn\'t been downloaded yet — reconnect once to save it for offline use.');
 function yearPanel(y) {
   const rels = activeRelations(y);
   const counts = { wars: current.wars.length, battles: current.battles.length, treaties: current.treaties.length, alliances: rels.length, events: (current.events || []).length };
   const f = S.yf, show = (k) => f === 'all' || f === k;
   let h = `<div class="kicker">The world in</div><div class="sheet-title">${esc(yStr(y))}</div>`;
   h += `<div class="fchips">${YF.map(([k, l]) => (k === 'all' || counts[k]) ? `<button class="fchip${f === k ? ' on' : ''}" data-act="yf:${k}">${l}${k !== 'all' ? ` <span>${counts[k]}</span>` : ''}</button>` : '').join('')}</div>`;
-  if (!E) return h + '<div class="empty">Loading events…</div>';
+  if (!E) h += `<div class="empty">${noEvents()}</div>`;
   if (show('wars') && counts.wars) {
     h += `<div class="sec">Wars underway</div>`;
     h += current.wars.slice(0, f === 'wars' ? 80 : 12).map((w) => { const W = E.wars[w];
@@ -710,7 +712,7 @@ function yearPanel(y) {
     h += rels.map((i) => { const r = P.rows[i];
       return `<div class="group">${itemHTML({ act: 'rel:' + i, color: COL.ally, t1: P.names[r[0]][0], yr: span(r[1], r[2]) })}<div class="chips">${(r[9] || []).map((c) => `<button class="chip" data-act="name:${c}"><i style="background:${COL.ally}"></i>${esc(P.names[c][0])}</button>`).join('')}</div></div>`; }).join('');
   }
-  if (!Object.values(counts).some(Boolean)) h += '<div class="empty">Nothing recorded this year — try the dice for somewhere livelier.</div>';
+  if (E && !Object.values(counts).some(Boolean)) h += '<div class="empty">Nothing recorded this year — try the dice for somewhere livelier.</div>';
   return h;
 }
 
@@ -736,7 +738,7 @@ function renderSel(update) {
     const wars = polityWars(sel, y);
     const self = new Set([nm[0], memberOf != null ? P.names[memberOf][0] : '']);
     h += `<div class="sec">At war in ${esc(yStr(y))}</div>`;
-    h += E ? (wars.length ? wars.slice(0, 12).map((w) => warItem(w, y, self)).join('') + (wars.length > 12 ? `<div class="empty">+${wars.length - 12} more</div>` : '') : '<div class="empty">No recorded wars this year.</div>') : '<div class="empty">Loading wars…</div>';
+    h += E ? (wars.length ? wars.slice(0, 12).map((w) => warItem(w, y, self)).join('') + (wars.length > 12 ? `<div class="empty">+${wars.length - 12} more</div>` : '') : '<div class="empty">No recorded wars this year.</div>') : `<div class="empty">${noEvents()}</div>`;
     const rels = activeRelations(y).filter((i) => (P.rows[i][9] || []).includes(sel.n));
     if (rels.length) {
       h += `<div class="sec">Alliances &amp; unions</div>`;
@@ -791,6 +793,7 @@ function renderSel(update) {
 
 function select(sel, opts = {}) {
   S.sel = sel;
+  $('#btn-year').classList.toggle('on', sel?.type === 'year');
   setEventVisibility();
   renderSel();
   refreshInteractions();
@@ -982,7 +985,7 @@ $('#ygo').onclick = goYear;
 $('#yinput').addEventListener('keydown', (e) => e.key === 'Enter' && goYear());
 $('#yearbox').addEventListener('click', (e) => e.target.id === 'yearbox' && ($('#yearbox').hidden = true));
 
-$('#happening').onclick = () => select({ type: 'year' });
+$('#btn-year').onclick = () => { $('#hint').hidden = true; S.sel?.type === 'year' ? closeSheet() : select({ type: 'year' }); };
 
 /* ---------------- layers popover ---------------- */
 $('#btn-layers').onclick = (e) => { e.stopPropagation(); $('#layers').hidden = !$('#layers').hidden; };
