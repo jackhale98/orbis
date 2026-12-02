@@ -68,7 +68,7 @@ def val(b, k):
 
 
 # Classes: "war" with subclasses; plus a few conflict types that aren't modelled as wars.
-WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495'
+WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495 wd:Q1006311 wd:Q2001676 wd:Q2223653'
 BATTLE_CLASSES = 'wd:Q178561 wd:Q188055 wd:Q1261499 wd:Q4688003'
 TREATY_CLASSES = 'wd:Q131569 wd:Q625298 wd:Q1964131 wd:Q878249'
 # Key historical events (non-war), grouped into the kinds the app can filter by.
@@ -85,18 +85,12 @@ BATCH = 250
 
 
 def ids_of(classes, min_sl=0):
-    """Item ids that are instances of the classes (or of their direct subclasses)."""
+    """Ids of direct instances of each class (one quick query per class, in parallel).
+    A single combined query with subclasses times out on Wikidata, so subclasses that
+    matter are listed explicitly in the class lists above."""
     flt = f'?x wikibase:sitelinks ?sl . FILTER(?sl >= {min_sl})' if min_sl else ''
-    q = f'SELECT DISTINCT ?x WHERE {{ VALUES ?cls {{ {classes} }} ?x wdt:P31/wdt:P279? ?cls . {flt} }}'
-    try:
-        return sorted({qid(b['x']['value']) for b in sparql(q)})
-    except SystemExit:
-        # fall back to one class at a time, direct instances only
-        out = set()
-        for c in classes.split():
-            q = f'SELECT DISTINCT ?x WHERE {{ ?x wdt:P31 {c} . {flt} }}'
-            out |= {qid(b['x']['value']) for b in sparql(q)}
-        return sorted(out)
+    qs = [f'SELECT DISTINCT ?x WHERE {{ ?x wdt:P31 {c} . {flt} }}' for c in classes.split()]
+    return sorted({qid(b['x']['value']) for res in run_all(qs) for b in res})
 
 
 def batches(ids):
