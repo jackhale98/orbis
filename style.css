@@ -256,3 +256,8 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 .ylink { color: var(--accent); font: inherit; letter-spacing: inherit; text-transform: none; border-bottom: 1px dashed rgba(143,184,255,.5); padding: 0 1px; }
 .kicker .ylink { font-weight: 600; }
 .ydash { margin: 0 3px; }
+
+/* The sheet gets a transform (for swipe gestures), which would otherwise paint it above the
+   timeline it tucks under. Keep the timeline — play, speed, slider — always on top. */
+#sheet { position: relative; z-index: 1; }
+#timeline { position: relative; z-index: 2; }
