@@ -242,8 +242,8 @@ const HL = ['boolean', ['feature-state', 'hl'], false];
 const imageryOn = () => S.layers.base !== 'plain' && !!imgMeta?.[S.layers.base];
 function peopleOpacity(dimmed) {
   const im = imageryOn();
-  const v = dimmed ? (im ? 0.06 : 0.2) : (im ? 0.16 : 0.42);
-  return ['case', ON, ['case', HL, im ? 0.5 : 0.8, v], 0];
+  const v = dimmed ? (im ? 0.12 : 0.24) : (im ? 0.3 : 0.5);
+  return ['case', ON, ['case', HL, im ? 0.6 : 0.85, v], 0];
 }
 function fillOpacity(dimmed) {
   const im = imageryOn();
@@ -284,7 +284,7 @@ function loadChunk(ci) {
     map.addLayer({ id: `ppl${ci}`, type: 'fill', source: `b${ci}`, filter: L[`ppl${ci}`], layout: { visibility: vis },
       paint: { 'fill-color': pal, 'fill-opacity': peopleOpacity(S.dimmed), 'fill-antialias': false } }, 'z-fill');
     map.addLayer({ id: `ppe${ci}`, type: 'line', source: `b${ci}`, filter: L[`ppe${ci}`], layout: { visibility: vis },
-      paint: { 'line-color': '#e9edf5', 'line-opacity': ['case', ON, 0.35, 0], 'line-dasharray': [2, 2], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1] } }, 'z-line');
+      paint: { 'line-color': '#f4f6fb', 'line-opacity': ['case', ON, 0.7, 0], 'line-dasharray': [2.5, 1.5], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.6] } }, 'z-line');
     map.addLayer({ id: `edge${ci}`, type: 'line', source: `b${ci}`, filter: L[`edge${ci}`], layout: { visibility: vis },
       paint: { 'line-color': imageryOn() ? '#f4f1e8' : '#0b1220', 'line-opacity': ['case', ON, imageryOn() ? 0.5 : 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
     map.addLayer({ id: `emp${ci}`, type: 'line', source: `b${ci}`, filter: L[`emp${ci}`], layout: { visibility: S.layers.empires ? vis : 'none', 'line-join': 'round' },
@@ -762,9 +762,14 @@ function wikiTitle({ q, name, hint }) {
 }
 function wikiBlock(title) {
   const id = 'w' + Math.random().toString(36).slice(2);
-  Promise.resolve(title).then(wiki).then((d) => {
+  let resolved = '';
+  Promise.resolve(title).then((t) => { resolved = t || ''; return wiki(t); }).then((d) => {
     const el = document.getElementById(id); if (!el) return;
-    if (!d || !d.extract) { el.innerHTML = navigator.onLine ? '' : '<div class="empty">Offline — summary unavailable.</div>'; return; }
+    if (!d || !d.extract) {
+      el.innerHTML = !navigator.onLine ? '<div class="empty">Offline — summary unavailable.</div>'
+        : resolved ? `<a class="wlink" href="https://en.m.wikipedia.org/w/index.php?search=${encodeURIComponent(resolved)}" target="_blank" rel="noopener">Search Wikipedia for “${esc(resolved)}” ›</a>` : '';
+      return;
+    }
     el.innerHTML = `<div class="wiki">${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="" loading="lazy">` : ''}<p>${esc(d.extract)}</p></div>
       <a class="wlink" href="${esc(d.content_urls?.mobile?.page || d.content_urls?.desktop?.page || '#')}" target="_blank" rel="noopener">Read on Wikipedia ›</a>`;
   });

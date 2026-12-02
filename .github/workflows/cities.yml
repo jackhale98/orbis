@@ -1,0 +1,33 @@
+name: Build city populations
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [build/cities.py, .github/workflows/cities.yml]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 build/cities.py
+      - name: Commit if changed
+        run: |
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          cp data/places/cities.json "$RUNNER_TEMP/cities.json"
+          git fetch -q origin main && git reset -q --hard origin/main
+          mkdir -p data/places && cp "$RUNNER_TEMP/cities.json" data/places/cities.json
+          git add data/places/cities.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update city population data"
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
