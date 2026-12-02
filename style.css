@@ -218,3 +218,5 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #monthrail button.on { background: #4f8cff; color: #fff; }
 #monthrail button.on i { background: #fff; }
 #monthrail.drag button.on { transform: scale(1.12); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+
+.dot.people { background: transparent; border: 2px dashed #cfd6e2; }

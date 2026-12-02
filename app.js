@@ -46,7 +46,7 @@ const S = {
   year: 1500,
   chunk: -1,
   shownYear: null,
-  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
+  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
   sel: null,           // {type:'polity'|'war'|'battle'|'treaty'|'year', ...}
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
@@ -371,6 +371,7 @@ function showChunks(cur) {
       let v = l.label ? c === cur : warm;
       if (l.id.startsWith('emp')) v = v && S.layers.empires;
       if (l.id.startsWith('rel')) v = v && catOn('alliances');
+      if (/^(ppl|ppe|lbp)/.test(l.id)) v = v && S.layers.peoples;
       map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     }
   }
