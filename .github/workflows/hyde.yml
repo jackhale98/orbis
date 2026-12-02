@@ -1,0 +1,38 @@
+name: Build population density frames (HYDE)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [build/hyde.py, .github/workflows/hyde.yml]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: hyde
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet --disable-pip-version-check numpy pillow
+      - run: python3 build/hyde.py
+      - name: Commit if changed
+        run: |
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          # generated files: start from the latest main and drop them in, so there's nothing to merge
+          mkdir -p "$RUNNER_TEMP/out" && cp -r data/hyde "$RUNNER_TEMP/out/"
+          git fetch -q origin main && git reset -q --hard origin/main
+          rm -rf data/hyde && cp -r "$RUNNER_TEMP/out/hyde" data/hyde
+          git add data/hyde
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update population density frames from HYDE"
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

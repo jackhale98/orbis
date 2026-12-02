@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Rulers, capitals and recorded predecessor/successor states for mapped polities, from Wikidata (CC0).
+
+Runs in GitHub Actions (needs open internet). Reads data/polities.json (for the Wikidata
+ids and year spans of the mapped polities) and writes:
+  data/rulers.json    {"t": [titles], "p": {qid: [[name, personQid, from, to, title], ...]},
+                       "s": {qid: [[replaces...], [replaced by...]]}}
+  data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid], ...]}
+
+Rulers come from the office a state names as its head of state (P1906, e.g. "King of France")
+and everyone who held it (P39, with start/end dates), plus direct head-of-state statements
+(P35). Capitals come from P36 with their start/end qualifiers; undated capitals fill the years
+the dated ones don't cover. Everything is clipped to the years the polity is on the map.
+"""
+import json, os, re, sys, time, urllib.request, urllib.parse
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EP = 'https://query.wikidata.org/sparql'
+UA = 'OrbisAtlasBuilder/1.0 (https://github.com/jackhale98/orbis)'
+WORKERS, BATCH = 4, 200
+MAX_HOLDERS = 600            # offices with more holders than this are generic ("monarch"), skipped
+T0 = time.time()
+
+
+def log(*a):
+    print(f'[{time.time() - T0:6.0f}s]', *a, flush=True)
+
+
+def sparql(q, tries=5):
+    data = urllib.parse.urlencode({'query': q, 'format': 'json'}).encode()
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(EP, data=data, headers={
+                'User-Agent': UA, 'Accept': 'application/sparql-results+json',
+                'Content-Type': 'application/x-www-form-urlencoded'})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return json.load(r)['results']['bindings']
+        except Exception as e:
+            wait = 10 * (k + 1)
+            print(f'  query failed ({e}); retry in {wait}s', flush=True)
+            time.sleep(wait)
+    raise SystemExit('query failed repeatedly')
+
+
+def run_all(qs):
+    with ThreadPoolExecutor(WORKERS) as ex:
+        return list(ex.map(sparql, qs))
+
+
+def batches(ids, n=BATCH):
+    ids = sorted(ids)
+    for i in range(0, len(ids), n):
+        yield ' '.join('wd:' + x for x in ids[i:i + n])
+
+
+def qid(uri):
+    return uri.rsplit('/', 1)[-1]
+
+
+def year(v):
+    m = re.match(r'^(-?)(\d+)-', v or '')
+    if not m:
+        return None
+    y = int(m.group(2)) * (-1 if m.group(1) else 1)
+    return y - 1 if y <= 0 else y
+
+
+def point(v):
+    m = re.match(r'Point\(([-\d.eE]+) ([-\d.eE]+)\)', v or '')
+    return (round(float(m.group(1)), 3), round(float(m.group(2)), 3)) if m else None
+
+
+def val(b, k):
+    return b[k]['value'] if k in b else None
+
+
+def by_state(template, ids):
+    out = []
+    for res in run_all([template.replace('VALS', v) for v in batches(ids)]):
+        out.extend(res)
+    return out
+
+
+# ---------- mapped polities ----------
+P = json.load(open(os.path.join(ROOT, 'data', 'polities.json')))
+span = {}
+for r in P['rows']:
+    q = P['names'][r[0]][2]
+    if not q or r[3] == 2:
+        continue
+    s = span.setdefault(q, [r[1], r[2]])
+    s[0] = min(s[0], r[1]); s[1] = max(s[1], r[2])
+ids = sorted(span)
+log(len(ids), 'polities with Wikidata ids')
+
+# ---------- capitals ----------
+log('capitals…')
+caps = defaultdict(list)
+for b in by_state('''SELECT ?s ?c ?cl ?co ?st ?en ?rk WHERE {
+  VALUES ?s { VALS }
+  ?s p:P36 ?x . ?x ps:P36 ?c ; wikibase:rank ?rk . FILTER(?rk != wikibase:DeprecatedRank)
+  OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
+  OPTIONAL { ?c wdt:P625 ?co }
+  OPTIONAL { ?c rdfs:label ?cl . FILTER(LANG(?cl) = "en") }
+}''', ids):
+    s, co, nm = qid(b['s']['value']), point(val(b, 'co')), val(b, 'cl')
+    if not co or not nm:
+        continue
+    caps[s].append(dict(n=nm, c=co, q=qid(b['c']['value']), f=year(val(b, 'st')), t=year(val(b, 'en')),
+                        pref=val(b, 'rk', ).endswith('PreferredRank')))
+log(sum(map(len, caps.values())), 'capital statements for', len(caps), 'states')
+
+
+def resolve_caps(s, lst):
+    lo, hi = span[s]
+    # one entry per (capital, start)
+    seen, uniq = set(), []
+    for c in lst:
+        k = (c['q'], c['f'], c['t'])
+        if k not in seen:
+            seen.add(k); uniq.append(c)
+    dated = sorted([c for c in uniq if c['f'] is not None or c['t'] is not None], key=lambda c: c['f'] if c['f'] is not None else c['t'])
+    out = []
+    for i, c in enumerate(dated):
+        f = c['f'] if c['f'] is not None else lo
+        t = c['t']
+        if t is None:
+            nxt = next((d['f'] for d in dated[i + 1:] if d['f'] is not None and d['f'] > f), None)
+            t = nxt - 1 if nxt is not None else hi
+        out.append([c['n'], c['c'][0], c['c'][1], f, t])
+    undated = [c for c in uniq if c['f'] is None and c['t'] is None]
+    if undated:
+        pref = [c for c in undated if c['pref']] or undated
+        pref = pref[:2]
+        # fill the parts of the span that the dated capitals leave open
+        cover = sorted((max(lo, o[3]), min(hi, o[4])) for o in out)
+        gaps, cur = [], lo
+        for a, b in cover:
+            if a > cur:
+                gaps.append((cur, a - 1))
+            cur = max(cur, b + 1)
+        if cur <= hi:
+            gaps.append((cur, hi))
+        for a, b in gaps:
+            if b - a < 5 and out:
+                continue
+            for c in pref:
+                out.append([c['n'], c['c'][0], c['c'][1], a, b])
+    res = []
+    for o in out:
+        f, t = max(lo, o[3]), min(hi, o[4])
+        if f <= t:
+            res.append([o[0], o[1], o[2], f, t, s])
+    return res
+
+
+capitals = []
+for s, lst in caps.items():
+    capitals.extend(resolve_caps(s, lst))
+log(len(capitals), 'capital periods')
+
+# ---------- heads of state ----------
+log('offices…')
+offices = defaultdict(set)      # office -> states
+office_label = {}
+for b in by_state('''SELECT ?s ?o ?ol WHERE {
+  VALUES ?s { VALS }
+  ?s wdt:P1906 ?o .
+  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+}''', ids):
+    o = qid(b['o']['value'])
+    offices[o].add(qid(b['s']['value']))
+    office_label[o] = val(b, 'ol') or ''
+log(len(offices), 'offices')
+
+counts = {}
+for res in run_all([f'SELECT ?o (COUNT(DISTINCT ?h) AS ?n) WHERE {{ VALUES ?o {{ {v} }} ?h p:P39/ps:P39 ?o }} GROUP BY ?o'
+                    for v in batches(offices, 100)]):
+    for b in res:
+        counts[qid(b['o']['value'])] = int(b['n']['value'])
+generic = {o for o in offices if counts.get(o, 0) > MAX_HOLDERS or len(offices[o]) > 6}
+log('generic offices skipped:', [(o, office_label.get(o), counts.get(o)) for o in generic])
+use = [o for o in offices if o not in generic and counts.get(o, 0) > 0]
+
+reigns = defaultdict(list)       # state -> [dict]
+for res in run_all([f'''SELECT ?o ?h ?hl ?st ?en WHERE {{
+  VALUES ?o {{ {v} }}
+  ?h p:P39 ?x . ?x ps:P39 ?o . ?h wdt:P31 wd:Q5 .
+  OPTIONAL {{ ?x pq:P580 ?st }} OPTIONAL {{ ?x pq:P582 ?en }}
+  OPTIONAL {{ ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }}
+}}''' for v in batches(use, 40)]):
+    for b in res:
+        o, nm = qid(b['o']['value']), val(b, 'hl')
+        f, t = year(val(b, 'st')), year(val(b, 'en'))
+        if not nm or (f is None and t is None):
+            continue
+        for s in offices[o]:
+            reigns[s].append(dict(n=nm, q=qid(b['h']['value']), f=f, t=t, title=office_label.get(o, '')))
+
+log('direct heads of state…')
+for b in by_state('''SELECT ?s ?h ?hl ?st ?en WHERE {
+  VALUES ?s { VALS }
+  ?s p:P35 ?x . ?x ps:P35 ?h . ?h wdt:P31 wd:Q5 .
+  OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
+  OPTIONAL { ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }
+}''', ids):
+    s, nm = qid(b['s']['value']), val(b, 'hl')
+    f, t = year(val(b, 'st')), year(val(b, 'en'))
+    if not nm or (f is None and t is None):
+        continue
+    title = next((office_label[o] for o in offices if s in offices[o] and o not in generic), '')
+    reigns[s].append(dict(n=nm, q=qid(b['h']['value']), f=f, t=t, title=title))
+
+titles, tix = [], {}
+def title_id(t):
+    if t not in tix:
+        tix[t] = len(titles); titles.append(t)
+    return tix[t]
+
+rulers = {}
+for s, lst in reigns.items():
+    lo, hi = span[s]
+    # merge duplicates (same person, same start) from P39 and P35
+    m = {}
+    for r in lst:
+        k = (r['q'], r['f'] if r['f'] is not None else r['t'])
+        if k in m:
+            o = m[k]
+            o['t'] = o['t'] if o['t'] is not None else r['t']
+            o['f'] = o['f'] if o['f'] is not None else r['f']
+            o['title'] = o['title'] or r['title']
+        else:
+            m[k] = dict(r)
+    lst = sorted(m.values(), key=lambda r: (r['f'] if r['f'] is not None else r['t']))
+    out = []
+    for i, r in enumerate(lst):
+        f, t = r['f'], r['t']
+        if t is None:
+            nxt = next((x['f'] for x in lst[i + 1:] if x['f'] is not None and x['f'] > f), None)
+            t = nxt if nxt is not None else f
+        if f is None:
+            prv = next((x['t'] for x in reversed(lst[:i]) if x['t'] is not None and x['t'] < t), None)
+            f = prv if prv is not None else t
+        if t < lo - 1 or f > hi + 1 or t < f:
+            continue
+        out.append([r['n'], r['q'], f, t, title_id(r['title'])])
+    if out:
+        rulers[s] = out
+log(sum(map(len, rulers.values())), 'reigns for', len(rulers), 'states')
+
+# ---------- recorded predecessors / successors ----------
+log('succession…')
+known = set(ids)
+succ = defaultdict(lambda: [set(), set()])
+for b in by_state('''SELECT ?s ?p ?o WHERE {
+  VALUES ?s { VALS }
+  VALUES ?p { wdt:P1365 wdt:P1366 wdt:P155 wdt:P156 }
+  ?s ?p ?o .
+}''', ids):
+    s, p, o = qid(b['s']['value']), qid(b['p']['value']), qid(b['o']['value'])
+    if o not in known or o == s:
+        continue
+    succ[s][0 if p in ('P1365', 'P155') else 1].add(o)
+log(len(succ), 'states with recorded predecessors or successors')
+
+json.dump({'t': titles, 'p': rulers, 's': {k: [sorted(v[0]), sorted(v[1])] for k, v in succ.items()}},
+          open(os.path.join(ROOT, 'data', 'rulers.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
+json.dump({'c': sorted(capitals, key=lambda c: (c[5], c[3]))},
+          open(os.path.join(ROOT, 'data', 'capitals.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
+for f in ('rulers.json', 'capitals.json'):
+    log(f, os.path.getsize(os.path.join(ROOT, 'data', f)), 'bytes')
+# spot checks
+for q, n in (('Q70972', 'Kingdom of France'), ('Q2277', 'Roman Empire'), ('Q12544', 'Byzantine Empire'), ('Q12560', 'Ottoman Empire')):
+    print(n, (rulers.get(q) or [])[:4], [c for c in capitals if c[5] == q][:3])

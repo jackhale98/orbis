@@ -1,0 +1,40 @@
+name: Build rulers and capitals from Wikidata
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 5 * *'   # monthly refresh
+  push:
+    branches: [main]
+    paths: [build/rulers.py, .github/workflows/rulers.yml]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: rulers
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet --disable-pip-version-check certifi
+      - run: python3 build/rulers.py
+      - name: Commit if changed
+        run: |
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          # generated files: start from the latest main and drop them in, so there's nothing to merge
+          mkdir -p "$RUNNER_TEMP/out" && cp -r data/rulers.json data/capitals.json "$RUNNER_TEMP/out/"
+          git fetch -q origin main && git reset -q --hard origin/main
+          cp "$RUNNER_TEMP/out/rulers.json" data/rulers.json && cp "$RUNNER_TEMP/out/capitals.json" data/capitals.json
+          git add data/rulers.json data/capitals.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update rulers and capitals from Wikidata"
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
