@@ -5,8 +5,10 @@ Runs in GitHub Actions (needs Zenodo). Writes data/roads/roads.json: a slim GeoJ
   t  1 main road, 2 secondary road
   c  1 certain, 2 conjectured, 3 hypothetical course
   n  road name, when the dataset gives one
-  y  first year the road lies inside Roman territory on our map (never before 312 BCE)
-  e  last year it does (the app keeps roads a while after that)
+  y  first year the road lies inside Roman territory on our map (never before 312 BCE),
+     or its recorded construction date if later
+  e  last year it does, or its recorded end date
+  b  who built it, when recorded (e.g. "Claudius (46 CE)")
 The dataset shows the network around 150 CE; giving each road the year Rome first held the
 ground under it lets the network grow with the empire as the timeline plays.
 """
@@ -57,9 +59,9 @@ def find(pred):
     return None
 
 
-K_TYPE = find(lambda k, vs: any('main' in v for v in vs) and any('second' in v for v in vs))
-K_CERT = find(lambda k, vs: any('conject' in v or 'hypoth' in v for v in vs))
-K_NAME = find(lambda k, vs: k in ('name', 'road_name', 'nom', 'label') or ('name' in k and len(vs) > 50))
+K_TYPE = 'Type' if 'Type' in keys else find(lambda k, vs: any('main' in v for v in vs) and any('second' in v for v in vs))
+K_CERT = 'Segment_s' if 'Segment_s' in keys else find(lambda k, vs: any('conject' in v or 'hypoth' in v for v in vs))
+K_NAME = 'Name' if 'Name' in keys else find(lambda k, vs: k in ('name', 'road_name', 'nom', 'label') or ('name' in k and len(vs) > 50))
 print('type field:', K_TYPE, '| certainty field:', K_CERT, '| name field:', K_NAME)
 
 
@@ -73,9 +75,21 @@ def cert(v):
     return 1 if v.startswith('cert') or v == 'known' else 3 if 'hypoth' in v else 2
 
 
-def merc_to_lonlat(x, y):
+def merc_to_lonlat(x, y, ellipsoidal=True):
+    """World Mercator (EPSG:3395, WGS84 ellipsoid) or Web Mercator (3857) metres -> degrees."""
     import math
-    return (x / 6378137.0 * 180 / math.pi, math.degrees(2 * math.atan(math.exp(y / 6378137.0)) - math.pi / 2))
+    a, e = 6378137.0, 0.0818191908426
+    lon = math.degrees(x / a)
+    t = math.exp(-y / a)
+    phi = math.pi / 2 - 2 * math.atan(t)
+    if ellipsoidal:
+        for _ in range(8):
+            es = e * math.sin(phi)
+            phi = math.pi / 2 - 2 * math.atan(t * ((1 - es) / (1 + es)) ** (e / 2))
+    return (lon, math.degrees(phi))
+
+
+ELLIPSOIDAL = '3395' in json.dumps(gj.get('crs') or {})
 
 
 # ---- Roman territory over time, from our own border chunks ----
@@ -102,8 +116,8 @@ for f in feats:
     c0 = geom.coords[0] if geom.geom_type == 'LineString' else geom.geoms[0].coords[0]
     if abs(c0[0]) > 360 or abs(c0[1]) > 90:      # Web Mercator metres -> degrees
         from shapely.ops import transform
-        geom = transform(lambda x, y, z=None: merc_to_lonlat(x, y), geom)
-    geom = geom.simplify(0.003, preserve_topology=False)
+        geom = transform(lambda x, y, z=None: merc_to_lonlat(x, y, ELLIPSOIDAL), geom)
+    geom = geom.simplify(0.008, preserve_topology=False)
     if geom.is_empty:
         continue
     p = f.get('properties') or {}
@@ -115,6 +129,18 @@ for f in feats:
         y1 = max(rspan[k][1] for k in hits)
     else:
         y0, y1 = 14, 476    # outside our mapped Roman shapes: show for the high empire
+    # the dataset's own dates (9999 = unknown): built no earlier than, abandoned by
+    def num(k):
+        try:
+            v = float(p.get(k))
+            return None if v >= 9999 else int(v)
+        except (TypeError, ValueError):
+            return None
+    lo, hi = num('Lower_Date'), num('Upper_Date')
+    if lo is not None:
+        y0 = max(y0, lo)
+    if hi is not None:
+        y1 = min(y1, hi) if hits else hi
     years.append(y0)
     t, c = kind(p.get(K_TYPE)), cert(p.get(K_CERT))
     kinds[t] += 1; certs[c] += 1
@@ -122,6 +148,9 @@ for f in feats:
     nm = str(p.get(K_NAME) or '').strip() if K_NAME else ''
     if nm and nm.lower() not in ('none', 'null', 'nan', 'unknown'):
         props['n'] = nm
+    b = str(p.get('Cons_per_e') or '').strip()
+    if b and b.lower() != 'none':
+        props['b'] = b[:80]
     def rnd(o):
         if isinstance(o, (list, tuple)):
             if o and isinstance(o[0], (int, float)):

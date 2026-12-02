@@ -173,7 +173,17 @@ for b in by_state('''SELECT ?s ?o ?ol WHERE {
     o = qid(b['o']['value'])
     offices[o].add(qid(b['s']['value']))
     office_label[o] = val(b, 'ol') or ''
-log(len(offices), 'offices')
+log(len(offices), 'offices named by the states')
+# Offices that say which state they belong to (P1001) and are a kind of head of state.
+for b in by_state('''SELECT ?s ?o ?ol WHERE {
+  VALUES ?s { VALS }
+  ?o wdt:P1001 ?s . ?o wdt:P279* wd:Q48352 .
+  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+}''', ids):
+    o = qid(b['o']['value'])
+    offices[o].add(qid(b['s']['value']))
+    office_label.setdefault(o, val(b, 'ol') or '')
+log(len(offices), 'offices incl. those with a jurisdiction')
 
 counts = {}
 for res in run_all([f'SELECT ?o (COUNT(DISTINCT ?h) AS ?n) WHERE {{ VALUES ?o {{ {v} }} ?h p:P39/ps:P39 ?o }} GROUP BY ?o'
@@ -212,6 +222,23 @@ for b in by_state('''SELECT ?s ?h ?hl ?st ?en WHERE {
         continue
     title = next((office_label[o] for o in offices if s in offices[o] and o not in generic), '')
     reigns[s].append(dict(n=nm, q=qid(b['h']['value']), f=f, t=t, title=title))
+
+log('generic titles held "of" a state…')
+# e.g. "position held: king — of: Kingdom of Navarre" (older modelling, still common)
+for b in by_state('''SELECT DISTINCT ?s ?h ?hl ?st ?en ?ol WHERE {
+  VALUES ?s { VALS }
+  { ?x pq:P642 ?s } UNION { ?x pq:P1001 ?s }
+  ?h p:P39 ?x . ?x ps:P39 ?o . ?h wdt:P31 wd:Q5 .
+  ?o wdt:P279* wd:Q48352 .
+  OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
+  OPTIONAL { ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }
+  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+}''', ids):
+    s, nm = qid(b['s']['value']), val(b, 'hl')
+    f, t = year(val(b, 'st')), year(val(b, 'en'))
+    if not nm or (f is None and t is None):
+        continue
+    reigns[s].append(dict(n=nm, q=qid(b['h']['value']), f=f, t=t, title=(val(b, 'ol') or '').capitalize()))
 
 titles, tix = [], {}
 def title_id(t):
