@@ -46,7 +46,7 @@ const S = {
   year: 1500,
   chunk: -1,
   shownYear: null,
-  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, places: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
+  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, places: true, rivers: true, geo: true, saver: false, base: 'plain' }, store.get('layers', {})),
   sel: null,           // {type:'polity'|'war'|'battle'|'treaty'|'year', ...}
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
@@ -64,6 +64,8 @@ let chunkRows = [];    // chunk -> [row indices]
 const chunkReady = {};
 
 /* ---------------- map ---------------- */
+// Battery saver renders at a lower resolution (about half the pixels on a phone).
+function pixelRatioFor() { const d = window.devicePixelRatio || 1; return S.layers.saver ? Math.min(d, 1.25) : Math.min(d, 2); }
 const glyphs = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'fonts/{fontstack}/{range}.pbf';
 const map = new maplibregl.Map({
   container: 'map',
@@ -88,7 +90,7 @@ const map = new maplibregl.Map({
   zoom: store.get('zoom', 1.7),
   minZoom: 0.6,
   maxZoom: 7.5,
-  pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  pixelRatio: pixelRatioFor(),
   maxTileCacheSize: 120, // bounded tile cache (imagery especially)
   fadeDuration: 0,
   dragRotate: false,
@@ -268,10 +270,21 @@ function syncOn(ci, y) {
   onSets[ci] = next;
 }
 
+// Era files are decoded in a worker (fetch + TopoJSON -> GeoJSON text) off the main thread.
+let decoder = null, decodeSeq = 0;
+const decodeWaiting = new Map();
+function decodeEra(url) {
+  if (!decoder) {
+    decoder = new Worker('decode-worker.js');
+    decoder.onmessage = ({ data }) => { const w = decodeWaiting.get(data.id); decodeWaiting.delete(data.id); data.error ? w.reject(new Error(data.error)) : w.resolve(data.buf); };
+  }
+  const id = ++decodeSeq;
+  return new Promise((resolve, reject) => { decodeWaiting.set(id, { resolve, reject }); decoder.postMessage({ id, url: new URL(url, location.href).href }); });
+}
 // Memory budget: keep the current era, its neighbours and at most one other recently used
 // era. Anything further away is unloaded and comes back from the offline cache when needed.
 const blobUrls = {}, chunkUsed = {};
-const MAX_LOADED = 4;
+const MAX_LOADED = 5;
 function unloadChunk(c) {
   for (const l of kindLayers(c)) if (map.getLayer(l.id)) map.removeLayer(l.id);
   for (const id of [`b${c}`, `l${c}`]) if (map.getSource(id)) map.removeSource(id);
@@ -289,8 +302,7 @@ function loadChunk(ci) {
   if (!P || ci < 0 || ci >= P.chunks.length - 1) return Promise.resolve();
   if (chunkReady[ci]) return chunkReady[ci];
   return (chunkReady[ci] = (async () => {
-    const t = await fetchJSON(`data/borders/c${String(ci).padStart(2, '0')}.topo.json`);
-    const gj = topo(t);
+    const buf = await decodeEra(`data/borders/c${String(ci).padStart(2, '0')}.topo.json`);
     const labels = { type: 'FeatureCollection', features: [] };
     for (const i of chunkRows[ci]) {
       const r = P.rows[i];
@@ -301,7 +313,7 @@ function loadChunk(ci) {
     const vis = 'none', y = S.year;
     // Hand the shapes to the map's worker as a blob URL, so this page doesn't also keep its
     // own copy in memory (iOS reloads pages that use too much).
-    blobUrls[ci] = URL.createObjectURL(new Blob([JSON.stringify(gj)], { type: 'application/json' }));
+    blobUrls[ci] = URL.createObjectURL(new Blob([buf], { type: 'application/json' }));
     map.addSource(`b${ci}`, { type: 'geojson', data: blobUrls[ci], promoteId: 'i', tolerance: 0.4 });
     map.addSource(`l${ci}`, { type: 'geojson', data: labels });
     const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, l.label ? ['all', yf(y), l.kind] : l.kind]));
@@ -399,7 +411,7 @@ function showChunks(cur) {
     for (const l of kindLayers(c)) {
       if (!map.getLayer(l.id)) continue;
       // neighbours keep only their fills drawn (cheap, and enough to avoid a blank flash)
-      let v = l.label ? c === cur : c === cur || (warm && /^(fill|ppl)/.test(l.id));
+      let v = l.label ? c === cur : c === cur || (warm && !S.layers.saver && /^(fill|ppl)/.test(l.id));
       if (l.id.startsWith('emp')) v = v && S.layers.empires;
       if (l.id.startsWith('rel')) v = v && catOn('alliances');
       if (/^(ppl|ppe|lbp)/.test(l.id)) v = v && S.layers.peoples;
@@ -417,6 +429,14 @@ function setLabelFilters(ci, y) {
   if (labelYear[ci] === y) return;
   labelYear[ci] = y;
   for (const l of kindLayers(ci)) if (l.label && map.getLayer(l.id)) map.setFilter(l.id, ['all', yf(y), l.kind]);
+}
+
+let loadingT = null;
+function showLoading(on) {
+  clearTimeout(loadingT);
+  // only mention it if it takes a noticeable moment
+  if (on) loadingT = setTimeout(() => { const el = $('#loading'); el.textContent = `Drawing the borders of ${yStr(S.year)}…`; el.hidden = false; }, 250);
+  else $('#loading').hidden = true;
 }
 
 /* ---------------- year application (rAF-batched) ---------------- */
@@ -437,7 +457,8 @@ function applyYear(force) {
   const y = S.year, ci = chunkOf(y);
   const ready = chunkReady[ci] && chunkReady[ci].done;
   if (!ready) {
-    loadChunk(ci).then(() => applyYear(true));
+    showLoading(true);
+    loadChunk(ci).then(() => { showLoading(false); applyYear(true); });
     if (S.chunk >= 0) setChunkFilters(S.chunk, y);
     return;
   }
@@ -829,71 +850,111 @@ function wikiBlock(title) {
   return `<div id="${id}"><div class="empty">Loading summary…</div></div>`;
 }
 
+/* ---- Bottom sheet ----------------------------------------------------------------
+   One mechanism only: the sheet keeps its size and slides (transform: translateY).
+   Rest positions: open (0), collapsed (only the title bar shows; the rest slides behind
+   the timeline) and closed (off the bottom). It tracks the finger 1:1 and on release
+   settles at the position the gesture was heading for (position + velocity), with a
+   decelerating curve and no bounce. */
+const sheetEl = $('#sheet');
+let sheetState = 'closed', sheetY = 0;
+const EASE = 'transform 340ms cubic-bezier(.32,.72,0,1)';
+const sheetH = () => sheetEl.offsetHeight;
+function peekOffset() {
+  // keep the handle, the description line and the title visible
+  const t = sheetEl.querySelector('.sheet-title');
+  const head = t ? t.getBoundingClientRect().bottom - sheetEl.getBoundingClientRect().top - sheetY + sheetEl.scrollTop + 14 : 86;
+  return Math.max(0, sheetH() - Math.min(Math.max(head, 70), 150));
+}
+const restY = (st) => (st === 'open' ? 0 : st === 'peek' ? peekOffset() : sheetH() + 30);
+function moveSheet(y, animate) {
+  sheetY = y;
+  sheetEl.style.transition = animate ? EASE : 'none';
+  sheetEl.style.transform = `translate3d(0, ${y}px, 0)`;
+}
+function settle(st, after) {
+  if (st === 'peek') sheetEl.scrollTop = 0;
+  sheetState = st;
+  sheetEl.classList.toggle('peek', st === 'peek');
+  $('#sheet-peek').setAttribute('aria-label', st === 'peek' ? 'Expand' : 'Collapse');
+  moveSheet(restY(st), true);
+  const done = () => { sheetEl.removeEventListener('transitionend', done); clearTimeout(tm); after && after(); };
+  const tm = setTimeout(done, 420);
+  sheetEl.addEventListener('transitionend', done);
+  if (st !== 'closed') { sheetVisible(); padMap(); }
+}
 function openSheet(html) {
   $('#sheet-body').innerHTML = html;
   // Android back (and browser back) closes the sheet instead of leaving the app
-  if ($('#sheet').hidden && !history.state?.sheet) history.pushState({ sheet: 1 }, '', location.hash);
-  $('#sheet').hidden = false;
-  setPeek(false, true);
-  $('#sheet').scrollTop = 0;
+  if (sheetEl.hidden && !history.state?.sheet) history.pushState({ sheet: 1 }, '', location.hash);
+  sheetEl.scrollTop = 0;
+  if (sheetEl.hidden || sheetState === 'closed') {
+    sheetEl.hidden = false;
+    moveSheet(sheetH() + 30, false);          // start just below the screen…
+    sheetEl.getBoundingClientRect();          // …commit that position…
+    requestAnimationFrame(() => settle('open')); // …then slide up
+  } else settle('open');
 }
-// Collapsed ("peek") sheet: just the title bar, so the globe is free to explore.
-function setPeek(on, quiet) {
-  const sh = $('#sheet');
-  if (sh.classList.contains('peek') === on && quiet) return;
-  sh.classList.toggle('peek', on);
-  $('#sheet-peek').setAttribute('aria-label', on ? 'Expand' : 'Collapse');
-  if (!quiet) padMap();
+function setPeek(on) { settle(on ? 'peek' : 'open'); }
+$('#sheet-peek').onclick = () => setPeek(sheetState !== 'peek');
+// How much of the sheet is on screen (for the map padding and the month rail).
+function sheetVisible() {
+  const v = sheetEl.hidden ? 0 : Math.max(0, sheetH() - restY(sheetState));
+  document.documentElement.style.setProperty('--sheet-vis', v + 'px');
+  return v;
 }
-$('#sheet-peek').onclick = () => setPeek(!$('#sheet').classList.contains('peek'));
-// Native-style bottom sheet: it follows your finger. Swipe down (from anywhere while its
-// content is scrolled to the top) to collapse it, further or faster to close it; swipe a
-// collapsed sheet up to expand it, down to close it.
 (() => {
-  const sh = $('#sheet');
-  let y0 = null, t0 = 0, dy = 0, dragging = false, lastY = 0, lastT = 0, vel = 0;
-  const begin = (y) => { y0 = y; t0 = lastT = performance.now(); lastY = y; dy = 0; vel = 0; dragging = false; };
-  const move = (y, e) => {
-    if (y0 == null) return;
-    const now = performance.now();
-    dy = y - y0; vel = (y - lastY) / Math.max(1, now - lastT); lastY = y; lastT = now;
-    const peek = sh.classList.contains('peek');
-    // only take over when pulling down at the top of the content, or anywhere on a collapsed sheet
-    if (!dragging && Math.abs(dy) > 8 && (peek || (dy > 0 && sh.scrollTop <= 0))) dragging = true;
-    if (dragging) {
-      e?.cancelable && e.preventDefault();
-      sh.style.transition = 'none';
-      sh.style.transform = `translateY(${Math.max(peek ? -60 : -12, dy * (dy < 0 ? 0.4 : 1))}px)`;
+  let y0 = 0, x0 = 0, base = 0, mode = null, lastY = 0, lastT = 0, vel = 0, active = false;
+  const start = (x, y) => { active = true; mode = null; x0 = x; y0 = lastY = y; lastT = performance.now(); vel = 0; base = sheetY; };
+  const move = (x, y, e, fromHandle) => {
+    if (!active) return;
+    const dy = y - y0, dx = x - x0, now = performance.now();
+    vel = 0.8 * ((y - lastY) / Math.max(1, now - lastT)) + 0.2 * vel; lastY = y; lastT = now;
+    if (mode === null) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      // Take over for vertical moves on the handle/title, on a collapsed sheet, or when
+      // pulling down while the content is already scrolled to the top. Otherwise it's a scroll.
+      const vertical = Math.abs(dy) > Math.abs(dx);
+      mode = vertical && (fromHandle || sheetState === 'peek' || (dy > 0 && sheetEl.scrollTop <= 0)) ? 'drag' : 'scroll';
+      if (mode === 'drag') { y0 = y; base = sheetY; }
     }
+    if (mode !== 'drag') return;
+    e?.cancelable && e.preventDefault();
+    let ny = base + (y - y0);
+    if (ny < 0) ny = -Math.sqrt(-ny) * 3;                 // gentle resistance above fully open
+    moveSheet(ny, false);
   };
-  const finish = () => {
-    if (y0 == null) return;
-    const peek = sh.classList.contains('peek'), wasDrag = dragging;
-    y0 = null; dragging = false;
-    sh.style.transition = ''; sh.style.transform = '';
-    if (!wasDrag) return;
-    const fast = vel > 0.6, h = sh.offsetHeight;
-    if (peek) { if (dy > 28 || fast) closeSheet(); else if (dy < -24 || vel < -0.4) setPeek(false); return; }
-    if (dy > Math.max(160, h * 0.55) || (fast && dy > 60)) closeSheet();
-    else if (dy > 50 || (fast && dy > 20)) setPeek(true);
+  const end = () => {
+    if (!active) return;
+    active = false;
+    if (mode !== 'drag') return;
+    // where would it come to rest? (current position projected by the release speed)
+    const proj = sheetY + vel * 180;
+    const cands = [['open', restY('open')], ['peek', restY('peek')], ['closed', restY('closed')]];
+    let target = cands.reduce((a, c) => (Math.abs(c[1] - proj) < Math.abs(a[1] - proj) ? c : a))[0];
+    if (vel > 1.2 && target === 'open') target = 'peek';    // a flick always moves at least one step
+    if (vel < -1.2) target = 'open';
+    if (target === 'closed') closeSheet(); else settle(target);
   };
-  sh.addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientY); }, { passive: true });
-  sh.addEventListener('touchmove', (e) => move(e.touches[0].clientY, e), { passive: false });
-  sh.addEventListener('touchend', finish); sh.addEventListener('touchcancel', finish);
-  // mouse: drag by the handle/title
-  sh.addEventListener('mousedown', (e) => { if (e.target.closest('.grab, .kicker, .sheet-title')) { begin(e.clientY); e.preventDefault(); } });
-  addEventListener('mousemove', (e) => y0 != null && move(e.clientY));
-  addEventListener('mouseup', finish);
-  // a tap on a collapsed sheet expands it
-  sh.addEventListener('click', (e) => { if (sh.classList.contains('peek') && !e.target.closest('button, a')) setPeek(false); });
+  const onHandle = (t) => !!t.closest?.('.grab, .kicker, .sheet-title, .back');
+  sheetEl.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { start(e.touches[0].clientX, e.touches[0].clientY); sheetEl._h = onHandle(e.target); } }, { passive: true });
+  sheetEl.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY, e, sheetEl._h), { passive: false });
+  sheetEl.addEventListener('touchend', end); sheetEl.addEventListener('touchcancel', end);
+  sheetEl.addEventListener('mousedown', (e) => { if (onHandle(e.target)) { start(e.clientX, e.clientY); sheetEl._h = true; e.preventDefault(); } });
+  addEventListener('mousemove', (e) => active && move(e.clientX, e.clientY, null, true));
+  addEventListener('mouseup', end);
+  // a tap on a collapsed sheet opens it
+  sheetEl.addEventListener('click', (e) => { if (sheetState === 'peek' && !e.target.closest('button, a')) settle('open'); });
+  addEventListener('resize', () => { if (!sheetEl.hidden) moveSheet(restY(sheetState), false); });
 })();
-// Keep the globe centred in the space above the timeline and sheet.
-const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : $('#sheet').classList.contains('peek') ? $('#sheet').offsetHeight * 0.6 : Math.min($('#sheet').offsetHeight, innerHeight * 0.48) * 0.85, top: 0, left: 0, right: 0 });
-function padMap() { map.easeTo({ padding: sheetPad(), duration: 300 }); }
+// Keep the globe centred in the space above the timeline and the visible part of the sheet.
+const sheetPad = () => ({ bottom: sheetEl.hidden || sheetState === 'closed' ? 0 : Math.min(sheetVisible(), innerHeight * 0.5) * 0.85, top: 0, left: 0, right: 0 });
+function padMap() { map.easeTo({ padding: sheetPad(), duration: 340 }); }
 addEventListener('popstate', () => { if (!$('#sheet').hidden) closeSheet(true); });
 function closeSheet(fromHistory) {
   if (!fromHistory && history.state?.sheet) { history.back(); return; } // popstate will close it
-  $('#sheet').hidden = true;
+  settle('closed', () => { if (sheetState === 'closed') { sheetEl.hidden = true; sheetVisible(); } });
+  map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 340 });
   S.stack = [];
   $('#btn-year').classList.remove('on');
   S.yf = 'all';
@@ -1123,7 +1184,7 @@ function selLabel(s) {
 }
 function select(sel, opts = {}) {
   // Remember where we came from so the sheet can offer "‹ Back to …"
-  if (S.sel && !opts.back && !sameSel(S.sel, sel) && !$('#sheet').hidden) {
+  if (S.sel && !opts.back && !sameSel(S.sel, sel) && !sheetEl.hidden && sheetState !== 'closed') {
     S.stack = (S.stack || []).concat([{ ...S.sel, year: S.sel.type === 'year' ? S.year : S.sel.year }]).slice(-20);
   }
   if (sel.type === 'year') sel.year = S.year;
@@ -1516,6 +1577,7 @@ document.querySelectorAll('#layers input').forEach((inp) => {
     if (map.getLayer('rivers')) map.setLayoutProperty('rivers', 'visibility', S.layers.rivers ? 'visible' : 'none');
     setGeoVisibility();
     setPlacesVisibility();
+    if (inp.dataset.layer === 'saver') map.setPixelRatio(pixelRatioFor());
     if (S.chunk >= 0) showChunks(S.chunk);
     setEventVisibility();
   };
@@ -1691,12 +1753,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 // keep the attribution clear of the bottom panel
-const ro = new ResizeObserver(() => {
-  const ph = $('#panel').offsetHeight;
-  document.documentElement.style.setProperty('--panel-h', ph + 'px');
-  // Not enough room above the panel (sheet fully open on a small phone): tuck the rail away.
-  rail.classList.toggle('cramped', innerHeight - ph < 330);
-});
-ro.observe($('#panel'));
+function layoutVars() {
+  const tl = $('#timeline').offsetHeight, vis = sheetVisible();
+  document.documentElement.style.setProperty('--panel-h', tl + vis + 'px');
+  document.documentElement.style.setProperty('--tl-h', tl + 'px');
+  // Not enough room above the timeline and sheet (sheet open on a small phone): tuck the rail away.
+  rail.classList.toggle('cramped', innerHeight - tl - vis < 330);
+}
+new ResizeObserver(layoutVars).observe($('#panel'));
+new MutationObserver(layoutVars).observe(sheetEl, { attributes: true, attributeFilter: ['class', 'hidden'] });
 
 window.orbis = { map, S, setYear }; // handy for debugging

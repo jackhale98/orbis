@@ -324,7 +324,7 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #hint::after { border-left-color: var(--paper); }
 
 /* ---------- the sheet: a gazetteer entry on plate paper ---------- */
-#panel > #sheet { width: min(640px, calc(100% - 12px)); }
+
 #sheet { background: var(--paper); color: var(--ink); border: 0; border-radius: 6px; margin: 0 0 4px; padding: 14px 18px 16px;
   box-shadow: 0 10px 40px rgba(0,0,0,.45); font-family: var(--serif); max-height: 50vh; }
 #sheet::before { content: ""; position: absolute; left: 12px; right: 12px; top: 8px; height: 3px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); opacity: .55; }
@@ -413,3 +413,24 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #splash .sub { font-family: var(--serif); font-style: italic; }
 .ylink:focus-visible, .chip:focus-visible, .item:focus-visible, .fab:focus-visible, button:focus-visible { outline: 2px solid #ffe6a3; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { #sheet, .menu, .card, #search { animation: none !important; transition: none !important; } }
+
+#loading { position: fixed; left: 50%; bottom: calc(var(--panel-h, 150px) + 10px); transform: translateX(-50%); z-index: 6; color: #fff;
+  font-family: var(--serif); font-style: italic; font-size: 15px; text-shadow: var(--halo); pointer-events: none; white-space: nowrap; }
+.dot.saver { background: transparent; border: 2px solid var(--ink-2); border-radius: 2px; }
+
+/* sheet: transform-only motion (see JS); no height animation, nothing hidden when collapsed */
+#sheet { animation: none !important; transition: none; max-height: 52vh; will-change: transform; overscroll-behavior: contain; }
+#sheet.peek { max-height: 52vh; overflow: hidden; cursor: pointer; }
+#sheet.peek #sheet-body > * { display: revert; }
+#sheet.peek #sheet-body > *:not(.kicker):not(.sheet-title) { display: revert; }
+#sheet.peek .sheet-title { white-space: normal; font-size: 25px; }
+#sheet.peek .kicker { white-space: normal; }
+#sheet-body .fchips, #sheet-body .chips { display: flex; }
+#sheet .chips { display: block; }
+#monthrail { bottom: calc(var(--tl-h, 110px) + var(--sheet-vis, 0px) + 12px); }
+#loading { bottom: calc(var(--tl-h, 110px) + var(--sheet-vis, 0px) + 10px); }
+
+/* the sheet slides inside a clipping frame: whatever slides below the frame's bottom edge
+   disappears, so the (transparent) timeline under it always sits over the map */
+#panel > #sheetwrap { width: min(640px, calc(100% - 12px)); overflow: hidden; pointer-events: none; padding-top: 24px; margin-top: -24px; }
+#sheetwrap > #sheet { pointer-events: auto; width: 100%; margin: 0 0 4px; }

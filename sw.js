@@ -3,11 +3,11 @@ const VERSION = 'orbis-v1';
 // tiles/meta.json is fetched network-first via the data rule below (stale-while-revalidate).
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
-  'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
+  'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js', 'decode-worker.js',
   'data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
-const DATA = [...Array(13).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/base/geo.json']);
+const DATA = [...Array(26).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/base/geo.json']);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

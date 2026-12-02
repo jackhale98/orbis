@@ -21,7 +21,7 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 
 ## How it's fast
 - No map server or build step at runtime: static files on GitHub Pages, MapLibre GL in globe mode.
-- Borders are pre-simplified TopoJSON split into 13 eras (~40–190 KB gzipped each). Changing the year only changes a filter on data already on the GPU side; neighbouring eras are pre-loaded in the background.
+- Borders are pre-simplified TopoJSON split into 26 eras (~40–220 KB gzipped each). Changing the year only changes a filter on data already on the GPU side; neighbouring eras are pre-loaded in the background.
 - A service worker caches everything after the first visit, so it opens instantly and works offline.
 
 ## Data

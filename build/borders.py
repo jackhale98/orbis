@@ -27,7 +27,7 @@ CACHE = os.path.join(ROOT, 'build', 'cache')
 MAPSHAPER = os.environ.get('MAPSHAPER', 'mapshaper')
 
 # Era chunks [start, end) — finer where history is denser.
-CHUNKS = [-3400, -500, 0, 500, 800, 1000, 1200, 1400, 1550, 1700, 1800, 1870, 1920, 2025]
+CHUNKS = [-3400, -1500, -500, 0, 300, 500, 650, 800, 900, 1000, 1100, 1200, 1300, 1400, 1475, 1550, 1625, 1700, 1750, 1800, 1835, 1870, 1895, 1920, 1950, 1985, 2025]
 NCOLORS = 10
 DEFAULT_FIELDS = {'name': 'Name', 'from': 'FromYear', 'to': 'ToYear', 'type': 'Type', 'wikipedia': 'Wikipedia',
                   'wikidata': 'Wikidata', 'memberOf': 'MemberOf', 'components': 'Components'}

@@ -45,16 +45,19 @@
   <label class="tog"><input type="checkbox" data-layer="peoples" checked><span class="sw"></span><span class="dot people"></span>Peoples &amp; regions <small>non-state</small></label>
   <label class="tog"><input type="checkbox" data-layer="places" checked><span class="sw"></span><span class="dot place"></span>Cities &amp; ancient places</label>
   <label class="tog"><input type="checkbox" data-layer="empires" checked><span class="sw"></span><span class="dot empire"></span>Empire outlines</label>
+  <label class="tog"><input type="checkbox" data-layer="saver"><span class="sw"></span><span class="dot saver"></span>Battery saver <small>lower resolution</small></label>
   <label class="tog"><input type="checkbox" data-layer="rivers" checked><span class="sw"></span><span class="dot river"></span>Rivers</label>
   <label class="tog"><input type="checkbox" data-layer="geo" checked><span class="sw"></span><span class="dot geo"></span>Geography</label>
 </div>
 
 <div id="panel">
+  <div id="sheetwrap">
   <div id="sheet" hidden>
     <div class="grab"></div>
     <button class="x peekbtn" id="sheet-peek" aria-label="Collapse"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button class="x" id="sheet-close" aria-label="Close">×</button>
     <div id="sheet-body"></div>
+  </div>
   </div>
   <div id="timeline">
     <div class="row">
@@ -102,6 +105,7 @@
 
 <div id="monthrail" aria-label="Months"></div>
 <div id="menu" class="menu" hidden></div>
+<div id="loading" hidden></div>
 <div id="toast" hidden></div>
 
 <script src="vendor/maplibre-gl.js"></script>
