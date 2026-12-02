@@ -295,6 +295,7 @@ function loadChunk(ci) {
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
     chunkReady[ci].done = true;
+    if (S.chunk >= 0 && Math.abs(ci - S.chunk) <= 1) showChunks(S.chunk);
   })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
 }
 
@@ -335,13 +336,26 @@ fetchJSON('tiles/meta.json').then((m) => {
   mapReady.then(() => baseReady.then(() => setBaseStyle(S.layers.base)));
 }).catch(() => {});
 
-function chunkVisible(ci, on) {
-  for (const { id } of kindLayers(ci)) {
-    if (!map.getLayer(id)) continue;
-    let v = on;
-    if (id.startsWith('emp')) v = on && S.layers.empires;
-    if (id.startsWith('rel')) v = on && catOn('alliances');
-    map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
+// The current era's shapes and its neighbours' stay drawn ("warm"), with every shape of the
+// neighbours switched off. Crossing an era boundary is then just a feature-state change —
+// no re-tiling, no blank flash. Labels are only shown for the current era.
+function clearOn(ci) {
+  for (const i of onSets[ci] || []) map.setFeatureState({ source: `b${ci}`, id: i }, { on: false });
+  onSets[ci] = new Set();
+}
+function showChunks(cur) {
+  if (!P || cur < 0) return;
+  for (let c = 0; c < P.chunks.length - 1; c++) {
+    if (!chunkReady[c]?.done) continue;
+    if (c !== cur && onSets[c]?.size) clearOn(c);
+    const warm = Math.abs(c - cur) <= 1;
+    for (const l of kindLayers(c)) {
+      if (!map.getLayer(l.id)) continue;
+      let v = l.label ? c === cur : warm;
+      if (l.id.startsWith('emp')) v = v && S.layers.empires;
+      if (l.id.startsWith('rel')) v = v && catOn('alliances');
+      map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
+    }
   }
 }
 
@@ -380,9 +394,8 @@ function applyYear(force) {
   }
   if (ci !== S.chunk) {
     setChunkFilters(ci, y);
-    chunkVisible(ci, true);
-    if (S.chunk >= 0) chunkVisible(S.chunk, false);
     S.chunk = ci;
+    showChunks(ci);
     idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
     applyHighlight();
     if (S.sel) refreshSheetSoon();
@@ -527,7 +540,7 @@ function setEventVisibility() {
   for (const id of ['battle', 'battle-glow', 'battle-lbl']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v(catOn('battles')));
   for (const id of ['treaty-line', 'treaty-pt']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v(catOn('treaties')));
   for (const id of ['kev', 'kev-glow', 'kev-lbl']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v(catOn('events')));
-  if (S.chunk >= 0) chunkVisible(S.chunk, true);
+  if (S.chunk >= 0) showChunks(S.chunk);
 }
 
 const MAX_WARS = 36, MAX_BATTLES = 45;
@@ -1127,8 +1140,9 @@ function renderMonths() {
     monthsYear = y;
     const has = monthsWithData(y);
     const any = has.slice(1).some(Boolean);
-    el.hidden = !any;
-    if (any) el.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}" class="${has[i + 1] ? 'has' : ''}">${m[0]}<i></i></button>`).join('');
+    // Always present (so the panel never changes height); dimmed when the year has no months.
+    el.classList.toggle('empty', !any);
+    el.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}" class="${has[i + 1] ? 'has' : ''}" ${has[i + 1] ? '' : 'disabled'}>${m[0]}<i></i></button>`).join('');
   }
   el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.m === S.month));
 }
@@ -1289,7 +1303,7 @@ document.querySelectorAll('#layers input').forEach((inp) => {
     S.layers[inp.dataset.layer] = inp.checked; store.set('layers', S.layers);
     if (map.getLayer('rivers')) map.setLayoutProperty('rivers', 'visibility', S.layers.rivers ? 'visible' : 'none');
     setGeoVisibility();
-    if (S.chunk >= 0) chunkVisible(S.chunk, true);
+    if (S.chunk >= 0) showChunks(S.chunk);
     setEventVisibility();
   };
 });

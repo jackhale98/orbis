@@ -211,3 +211,6 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #sheet.peek .kicker { margin-right: 84px; white-space: nowrap; overflow: hidden; }
 #sheet .sheet-title { margin-right: 84px; }
 #toast { cursor: pointer; }
+
+#months.empty button { opacity: .35; }
+#months button:disabled { color: #4d5568; }
