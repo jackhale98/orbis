@@ -81,7 +81,15 @@ def load_source(src):
     return recs
 
 
-sources = sorted(cfg['borders'], key=lambda s: s.get('priority', 0))
+def _groupby_window(recs):
+    out = defaultdict(list)
+    for r in recs:
+        out[(r['f'], r['t'])].append(r)
+    return out
+
+
+# Base first, then overrides by priority; gap fillers ("mode": "fill") run last.
+sources = sorted(cfg['borders'], key=lambda s: (s.get('mode') == 'fill', s.get('priority', 0)))
 records = []
 credits = []
 for src in sources:
@@ -91,6 +99,32 @@ for src in sources:
     if not records:
         records = recs
         print(f'  {len(recs)} records (base)')
+        continue
+    if src.get('mode') == 'fill':
+        # Gap filler: keep only what lies outside everything already mapped in the same years.
+        # Shapes mostly covered already (>60%) are dropped, so states aren't drawn twice.
+        base = [r for r in records if r['type'] != 'RELATION']
+        simp = [r['geom'].simplify(0.02) for r in base]
+        tree = STRtree(simp)
+        added = 0
+        for (fa, fb), group in sorted(_groupby_window(recs).items()):
+            idx = [i for i in tree.query(unary_union([r['geom'].envelope for r in group]))
+                   if base[i]['f'] <= fb and base[i]['t'] >= fa]
+            cover = unary_union([simp[i] for i in idx]).buffer(0.05) if idx else None
+            for r in group:
+                g = r['geom'] if cover is None else r['geom'].difference(cover)
+                if g.geom_type == 'GeometryCollection':
+                    g = unary_union([x for x in g.geoms if x.geom_type in ('Polygon', 'MultiPolygon')])
+                if g.is_empty or g.area < 0.4 * r['geom'].area or g.area < 0.2:
+                    continue
+                if g.geom_type == 'MultiPolygon':  # drop crumbs left along borders
+                    parts = [x for x in g.geoms if x.area > 0.05]
+                    if not parts:
+                        continue
+                    g = unary_union(parts)
+                records.append({**r, 'geom': g, 'type': src.get('type', 'PEOPLE')})
+                added += 1
+        print(f'  {len(recs)} records, {added} fill gaps')
         continue
     a = src.get('from', min(r['f'] for r in recs))
     b = src.get('to', max(r['t'] for r in recs))
@@ -154,7 +188,7 @@ rows = []
 geoms = []
 for i, f in enumerate(feats):
     p = f['properties']
-    kind = 2 if p['Type'] == 'RELATION' else (1 if p['Name'].startswith('(') else 0)
+    kind = 2 if p['Type'] == 'RELATION' else 3 if p['Type'] == 'PEOPLE' else (1 if p['Name'].startswith('(') else 0)
     member = (p.get('MemberOf') or '').split(';')[0].strip()
     group = member if (kind == 0 and member) else p['Name']
     g = records[i]['geom']

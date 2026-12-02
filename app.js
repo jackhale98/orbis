@@ -228,15 +228,23 @@ const kindLayers = (ci) => [
   { id: `edge${ci}`, kind: ['==', ['get', 'k'], 0] },
   { id: `emp${ci}`, kind: ['==', ['get', 'k'], 1] },
   { id: `rel${ci}`, kind: ['==', ['get', 'k'], 2] },
+  { id: `ppl${ci}`, kind: ['==', ['get', 'k'], 3] },
+  { id: `ppe${ci}`, kind: ['==', ['get', 'k'], 3] },
   { id: `hl${ci}`, kind: ['!=', ['get', 'k'], 2] },
   { id: `lbe${ci}`, kind: ['==', ['get', 'k'], 1], label: true },
   { id: `lbu${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['!', ['get', 'm']]], label: true },
   { id: `lbm${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['get', 'm']], label: true },
+  { id: `lbp${ci}`, kind: ['==', ['get', 'k'], 3], label: true },
 ];
 const ON = ['boolean', ['feature-state', 'on'], false];
 const HL = ['boolean', ['feature-state', 'hl'], false];
 // Country fills are solid on the plain map and become tints over imagery.
 const imageryOn = () => S.layers.base !== 'plain' && !!imgMeta?.[S.layers.base];
+function peopleOpacity(dimmed) {
+  const im = imageryOn();
+  const v = dimmed ? (im ? 0.06 : 0.2) : (im ? 0.16 : 0.42);
+  return ['case', ON, ['case', HL, im ? 0.5 : 0.8, v], 0];
+}
 function fillOpacity(dimmed) {
   const im = imageryOn();
   const v = dimmed ? (im ? 0.12 : 0.42) : (im ? 0.34 : 0.82);
@@ -272,6 +280,11 @@ function loadChunk(ci) {
     const hlOn = ['all', ON, HL];
     map.addLayer({ id: `fill${ci}`, type: 'fill', source: `b${ci}`, filter: L[`fill${ci}`], layout: { visibility: vis },
       paint: { 'fill-color': pal, 'fill-opacity': fillOpacity(S.dimmed), 'fill-antialias': false } }, 'z-fill');
+    // Peoples & cultural regions (gap filler): lighter, dashed edges — approximate, not states.
+    map.addLayer({ id: `ppl${ci}`, type: 'fill', source: `b${ci}`, filter: L[`ppl${ci}`], layout: { visibility: vis },
+      paint: { 'fill-color': pal, 'fill-opacity': peopleOpacity(S.dimmed), 'fill-antialias': false } }, 'z-fill');
+    map.addLayer({ id: `ppe${ci}`, type: 'line', source: `b${ci}`, filter: L[`ppe${ci}`], layout: { visibility: vis },
+      paint: { 'line-color': '#e9edf5', 'line-opacity': ['case', ON, 0.35, 0], 'line-dasharray': [2, 2], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1] } }, 'z-line');
     map.addLayer({ id: `edge${ci}`, type: 'line', source: `b${ci}`, filter: L[`edge${ci}`], layout: { visibility: vis },
       paint: { 'line-color': imageryOn() ? '#f4f1e8' : '#0b1220', 'line-opacity': ['case', ON, imageryOn() ? 0.5 : 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
     map.addLayer({ id: `emp${ci}`, type: 'line', source: `b${ci}`, filter: L[`emp${ci}`], layout: { visibility: S.layers.empires ? vis : 'none', 'line-join': 'round' },
@@ -291,6 +304,9 @@ function loadChunk(ci) {
     map.addLayer({ id: `lbu${ci}`, type: 'symbol', source: `l${ci}`, filter: L[`lbu${ci}`], layout: { visibility: vis,
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'], 'text-size': lblSize(8, 0.58), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: halo }, 'z-label');
+    map.addLayer({ id: `lbp${ci}`, type: 'symbol', source: `l${ci}`, filter: L[`lbp${ci}`], minzoom: 1.8, layout: { visibility: vis,
+      'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.5), 'text-max-width': 7,
+      'symbol-sort-key': ['-', 1e9, ['get', 'a']], 'text-padding': 2, 'text-optional': true }, paint: { ...halo, 'text-color': '#cfd6e2', 'text-halo-width': 1 } }, `lbe${ci}`); // below state labels, so states win collisions
     map.addLayer({ id: `lbm${ci}`, type: 'symbol', source: `l${ci}`, filter: L[`lbm${ci}`], minzoom: 3, layout: { visibility: vis,
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
@@ -303,6 +319,7 @@ function restyleFills() {
   const im = imageryOn();
   for (let c = 0; c < P.chunks.length - 1; c++) {
     if (map.getLayer(`fill${c}`)) map.setPaintProperty(`fill${c}`, 'fill-opacity', fillOpacity(S.dimmed));
+    if (map.getLayer(`ppl${c}`)) map.setPaintProperty(`ppl${c}`, 'fill-opacity', peopleOpacity(S.dimmed));
     if (map.getLayer(`edge${c}`)) { map.setPaintProperty(`edge${c}`, 'line-color', im ? '#f4f1e8' : '#0b1220'); map.setPaintProperty(`edge${c}`, 'line-opacity', ['case', ON, im ? 0.5 : 0.55, 0]); }
   }
 }
@@ -835,7 +852,7 @@ const GEO_HINT = { river: 'river', lake: 'lake', range: 'mountains', desert: 'de
 function heldBy(at, y) {
   if (!at || S.chunk < 0) return [];
   const px = map.project(at);
-  const fs = map.queryRenderedFeatures(px, { layers: [`fill${S.chunk}`] }).filter((f) => f.properties.f <= y && f.properties.t >= y);
+  const fs = map.queryRenderedFeatures(px, { layers: [`fill${S.chunk}`, `ppl${S.chunk}`].filter((id) => map.getLayer(id)) }).filter((f) => f.properties.f <= y && f.properties.t >= y);
   const out = [];
   for (const f of fs) { const r = P.rows[f.properties.i]; if (!out.includes(r[0])) out.push(r[0]); if (r[8] >= 0 && !out.includes(r[8])) out.push(r[8]); }
   return out;
@@ -896,10 +913,13 @@ function renderSel(update) {
     const nm = P.names[sel.n], sp = spanByName[sel.n];
     const rowsNow = polityRowsNow(sel.n);
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
-    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${P.rows[sel.row][3] === 1 ? 'Empire' : 'Polity'} · ${span(sp[0], sp[1])}</div>`;
+    const kd = P.rows[sel.row][3];
+    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory (people, culture or state)' : 'Polity'} · ${span(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
     h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? ` · part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
-    h += `<div data-wiki="${esc(nm[1])}">${keepWiki && keepWiki.dataset.wiki === nm[1] ? keepWiki.innerHTML : wikiBlock(nm[1])}</div>`;
+    const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
+    const wkey = nm[1] || 'n:' + nm[0];
+    h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt)}</div>`;
     const wars = polityWars(sel, y);
     const self = new Set([nm[0], memberOf != null ? P.names[memberOf][0] : '']);
     h += `<div class="sec">At war in ${esc(yStr(y))}</div>`;
@@ -1093,7 +1113,7 @@ map.on('click', (e) => {
   const lns = lnLayers.length ? map.queryRenderedFeatures([[p.x - 5, p.y - 5], [p.x + 5, p.y + 5]], { layers: lnLayers }) : [];
   const ln = lns.find((f) => !f.properties.dim) || lns[0];
   if (ln) return openEvent(ln);
-  const fl = [`fill${S.chunk}`].filter(has);
+  const fl = [`fill${S.chunk}`, `ppl${S.chunk}`].filter(has);
   const pf = map.queryRenderedFeatures(p, { layers: fl }).filter((f) => f.properties.f <= S.year && f.properties.t >= S.year);
   if (pf.length) {
     const i = pf[0].properties.i; const r = P.rows[i];
@@ -1105,7 +1125,7 @@ map.on('click', (e) => {
 });
 map.on('mousemove', (e) => {
   if (S.chunk < 0) return;
-  const ls = ['kev', 'battle', 'hub', 'war-line', 'treaty-pt', 'geo-peak', 'lake-lbl', 'river-lbl', 'geo-sea', 'geo-land', 'geo-land2', `fill${S.chunk}`].filter((id) => map.getLayer(id));
+  const ls = ['kev', 'battle', 'hub', 'war-line', 'treaty-pt', 'geo-peak', 'lake-lbl', 'river-lbl', 'geo-sea', 'geo-land', 'geo-land2', `fill${S.chunk}`, `ppl${S.chunk}`].filter((id) => map.getLayer(id));
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ls }).some((f) => !f.properties.f || (f.properties.f <= S.year && f.properties.t >= S.year)) ? 'pointer' : '';
 });
 

@@ -27,11 +27,14 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 | What | Source | Licence |
 |---|---|---|
 | Borders 3400 BC–2024 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank | CC BY 4.0 (simplified and split by era here) |
+| Peoples & cultural regions where no state is mapped (dashed) | [historical-basemaps](https://github.com/aourednik/historical-basemaps) by André Ourednik — used only to fill gaps | GPL-3.0 |
 | Wars, battles, treaties | [Wikidata](https://www.wikidata.org) | CC0 |
 | Coastlines, lakes, rivers, seas, ranges, deserts, peaks; Relief map | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
 | Satellite map | NASA Blue Marble Next Generation (topography & bathymetry) | Public domain |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Label font | Open Sans via [openmaptiles/fonts](https://github.com/openmaptiles/fonts) | OFL / Apache 2.0 |
+
+Because the gap-filling data is GPL-3.0, the combined `data/` folder is distributed under GPL-3.0.
 
 Historic borders are approximate (more so the further back you go), and event coverage is only as good as Wikidata.
 
