@@ -11,6 +11,8 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 - **Tap the summary under the year** ("3 wars · 2 treaties") to open *The world in…*: ongoing wars, battles, treaties, alliances and key events (revolutions, epidemics, disasters, expeditions), with filter chips that also filter the globe. Tap any country chip to jump to it.
 - **Dice button** takes you to a random war, battle, event or empire.
 - **Geography**: seas, mountain ranges, deserts, basins, plateaus, peaks, rivers and lakes are labelled (toggle in Layers).
+- **Map style** (Layers): *Plain*, *Relief* (Natural Earth II, a painted physical map) or *Satellite* (NASA Blue Marble); country colours become tints over imagery.
+- **Playback**: the speed button next to play goes from ⅒× to 4×. **Hold still on the timeline** to switch to fine mode and move one year at a time.
 - **Search** empires, wars, battles and treaties.
 
 ## How it's fast
@@ -23,7 +25,8 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 |---|---|---|
 | Borders 3400 BC–2024 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank | CC BY 4.0 (simplified and split by era here) |
 | Wars, battles, treaties | [Wikidata](https://www.wikidata.org) | CC0 |
-| Coastlines, lakes, rivers, seas, ranges, deserts, peaks | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
+| Coastlines, lakes, rivers, seas, ranges, deserts, peaks; Relief map | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
+| Satellite map | NASA Blue Marble Next Generation (topography & bathymetry) | Public domain |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Label font | Open Sans via [openmaptiles/fonts](https://github.com/openmaptiles/fonts) | OFL / Apache 2.0 |
 
@@ -36,3 +39,4 @@ Better data for a particular period or region can be layered on top: list it in 
 - **Events:** the *Build event data from Wikidata* workflow runs monthly (or run it by hand from the Actions tab). It writes `data/events.json` and redeploys.
 - **Borders:** `python3 build/borders.py` (reads `build/sources.json`; needs `shapely` and `mapshaper`), then commit `data/`.
 - **Geography:** `python3 build/geography.py`.
+- **Imagery:** the *Build imagery tiles* workflow cuts WebP tiles (`build/imagery.py`) and publishes them to the `tiles` branch, which is merged in at deploy time so `main` stays small.
