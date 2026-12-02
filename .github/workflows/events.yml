@@ -30,6 +30,8 @@ jobs:
           git add data/events.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Update event data from Wikidata"
+          # main may have moved on while the (long) query ran
+          git pull --rebase origin main
           git push
           # pushes made with GITHUB_TOKEN don't trigger other workflows, so redeploy explicitly
           gh workflow run pages.yml --ref main
