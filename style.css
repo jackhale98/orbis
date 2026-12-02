@@ -25,7 +25,7 @@ a { color: var(--accent); }
 #map { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 40%, #12203a 0%, #070b14 65%); }
 .maplibregl-ctrl-attrib { font-size: 10px; background: rgba(7, 11, 20, .55) !important; color: var(--muted); }
 .maplibregl-ctrl-attrib a { color: var(--muted); }
-.maplibregl-ctrl-bottom-right { bottom: calc(var(--panel-h, 150px)); }
+.maplibregl-ctrl-top-left { top: var(--st); }
 
 /* splash */
 #splash { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; z-index: 50;
@@ -35,7 +35,7 @@ a { color: var(--accent); }
 #splash.gone { opacity: 0; pointer-events: none; }
 
 /* top buttons */
-#topbar { position: fixed; top: calc(var(--st) + 10px); right: 10px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+#topbar { position: fixed; top: calc(var(--st) + 10px); right: 10px; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
 .fab { width: 44px; height: 44px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--line); display: grid; place-items: center; }
 .fab svg { width: 21px; height: 21px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -185,3 +185,17 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #track.fine #bubble::before { content: "FINE · "; font-size: 10.5px; letter-spacing: .08em; }
 #track.fine #thumb { background: #ffd166; transform: scale(1.4); }
 #timeline, #track, #bubble { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+#panel { z-index: 4; }
+.back { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; color: var(--accent); padding: 4px 10px 4px 6px; margin: 0 0 8px -6px;
+  border-radius: 14px; background: rgba(143,184,255,.1); max-width: calc(100% - 44px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#year-month { font-size: 20px; font-weight: 700; color: var(--battle); margin-right: 2px; }
+#months { display: flex; gap: 2px; margin: -2px 0 6px; }
+#months[hidden] { display: none; }
+#months button { flex: 1; height: 26px; border-radius: 8px; font-size: 12px; font-weight: 600; color: #6b7487; position: relative; }
+#months button:first-child { flex: 2.2; color: var(--muted); }
+#months button.has { color: var(--text); }
+#months button.has i { position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--battle); }
+#months button.on { background: #4f8cff; color: #fff; }
+#months button.on i { background: #fff; }

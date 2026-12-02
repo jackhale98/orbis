@@ -26,7 +26,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.hostname.endsWith('wikipedia.org') || url.hostname.endsWith('wikimedia.org')) {
+  if (url.hostname.endsWith('wikipedia.org') || url.hostname.endsWith('wikimedia.org') || url.hostname.endsWith('wikidata.org')) {
     e.respondWith(fetch(e.request).then((r) => {
       const copy = r.clone(); caches.open(VERSION + '-wiki').then((c) => c.put(e.request, copy)); return r;
     }).catch(() => caches.match(e.request)));

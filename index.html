@@ -56,11 +56,12 @@
   <div id="timeline">
     <div class="row">
       <button class="step" id="prev" aria-label="Back one year">‹</button>
-      <button id="year" aria-label="Set year"><span id="year-num">1500</span><span id="year-era"></span></button>
+      <button id="year" aria-label="Set year"><span id="year-month"></span><span id="year-num">1500</span><span id="year-era"></span></button>
       <button class="step" id="next" aria-label="Forward one year">›</button>
       <button class="speed" id="speed" aria-label="Playback speed">1×</button>
       <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15l13-7.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></button>
     </div>
+    <div id="months" hidden></div>
     <div id="track"><div id="track-fill"></div><div id="ticks"></div><div id="thumb"></div><div id="bubble"></div></div>
   </div>
 </div>

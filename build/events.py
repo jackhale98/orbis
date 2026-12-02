@@ -295,10 +295,32 @@ def fetch_actors(wp, bp, tp, actors, ep=None):
       OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
       OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
     }}''')
+    # Only keep participants that are political/military actors (Wikidata's "participant"
+    # also lists ships, people, assassinations…). Cliopatria polities are always kept.
+    KINDS = 'wd:Q7275 wd:Q6256 wd:Q3024240 wd:Q1048835 wd:Q43229 wd:Q176799 wd:Q41710 wd:Q133311'
+    try:
+        clio = {n[2] for n in json.load(open(os.path.join(ROOT, 'data', 'polities.json')))['names'] if n[2]}
+    except Exception:
+        clio = set()
+
+    def kind_ok(vals):
+        q = f'SELECT DISTINCT ?x WHERE {{ VALUES ?x {{ {vals} }} VALUES ?k {{ {KINDS} }} ?x wdt:P31/wdt:P279* ?k }}'
+        try:
+            return {qid(b['x']['value']) for b in sparql(q, tries=2)}
+        except SystemExit:
+            return None  # unknown: keep the whole batch
+    kq = [' '.join('wd:' + x for x in ids[i:i + 100]) for i in range(0, len(ids), 100)]
+    with ThreadPoolExecutor(WORKERS) as ex:
+        oks = list(ex.map(kind_ok, kq))
+    allowed = set()
+    for vals, ok in zip(kq, oks):
+        batch = {v[3:] for v in vals.split()}
+        allowed |= batch if ok is None else (ok | (batch & clio))
+    log(f'  {len(allowed)} of {len(ids)} participants are states, peoples or organisations')
     for res in run_all(qs):
         for b in res:
             x = qid(b['x']['value'])
-            a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None})
+            a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None, 'ok': x in allowed})
             a['lab'] = a['lab'] or val(b, 'lab')
             a['cap'] = a['cap'] or point(val(b, 'cc')) or point(val(b, 'hc'))
             a['c'] = a['c'] or point(val(b, 'c'))
@@ -320,7 +342,7 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
 
 
     def refs(s):
-        return sorted(aidx[p] for p in s if p in aidx)
+        return sorted(aidx[p] for p in s if p in aidx and actors[p].get('ok', True))
 
 
     war_list = sorted((w for w in wars.values() if keep(w) and len(wp.get(w['id'], ())) >= 1),

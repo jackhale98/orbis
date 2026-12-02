@@ -32,7 +32,7 @@ def ms(*args):
 os.makedirs(OUT, exist_ok=True)
 q = 'quantization=100000'
 ms('-i', get('ne_50m_land'), '-simplify', '25%', 'keep-shapes', '-o', f'{OUT}/land.json', 'format=topojson', q)
-ms('-i', get('ne_50m_lakes'), '-filter', 'scalerank<=3', '-filter-fields', 'name,scalerank', '-simplify', '30%',
+ms('-i', get('ne_50m_lakes'), '-filter', 'scalerank<=3', '-filter-fields', 'name,scalerank,wikidataid', '-simplify', '30%',
    '-o', f'{OUT}/lakes.json', 'format=topojson', q)
 ms('-i', get('ne_50m_rivers_lake_centerlines'), '-filter', 'scalerank<=5', '-filter-fields', 'name,scalerank',
    '-simplify', '30%', '-o', f'{OUT}/rivers.json', 'format=topojson', q)

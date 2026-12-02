@@ -12,6 +12,9 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 - **Dice button** takes you to a random war, battle, event or empire.
 - **Geography**: seas, mountain ranges, deserts, basins, plateaus, peaks, rivers and lakes are labelled (toggle in Layers).
 - **Map style** (Layers): *Plain*, *Relief* (Natural Earth II, a painted physical map) or *Satellite* (NASA Blue Marble); country colours become tints over imagery.
+- **Months**: when a year has dated battles, treaties or events, a month strip appears under the year — tap a month to see that month's fighting (earlier months fade). At ¼× and ⅒× playback steps month by month. About 81% of battles have a month (95% after 1800, 19% before AD 1000).
+- **Back**: moving from a war to a country or battle adds a "‹ Back" link to the sheet.
+- **Tap geography** (seas, ranges, deserts, peaks, rivers, lakes) for its Wikipedia summary and who held it that year.
 - **Playback**: the speed button next to play goes from ⅒× to 4×. **Hold still on the timeline** to switch to fine mode and move one year at a time.
 - **Search** empires, wars, battles and treaties.
 

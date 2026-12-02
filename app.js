@@ -51,6 +51,7 @@ const S = {
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
   yf: 'all',           // filter in the "this year" panel
+  month: 0,            // 0 = whole year, 1–12 = a month within the year
   playing: false,
 };
 
@@ -92,8 +93,9 @@ const map = new maplibregl.Map({
   dragRotate: false,
   pitchWithRotate: false,
   touchPitch: false,
-  attributionControl: { compact: true, customAttribution: 'Borders © <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria/Seshat</a> CC BY 4.0 · Events © <a href="https://www.wikidata.org">Wikidata</a> · <a href="https://www.naturalearthdata.com">Natural Earth</a>' },
+  attributionControl: false,
 });
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Borders © <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria/Seshat</a> CC BY 4.0 · Events © <a href="https://www.wikidata.org">Wikidata</a> · <a href="https://www.naturalearthdata.com">Natural Earth</a>' }), 'top-left');
 map.touchZoomRotate.disableRotation();
 map.keyboard.disableRotation();
 
@@ -123,7 +125,7 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
   setTimeout(() => $('#splash').remove(), 400);
   idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
-  fetchJSON('data/events.json').then((e) => { E = e; eventsState = 'ok'; indexEvents(); refreshInteractions(); if (S.sel) renderSel(true); }).catch((e) => {
+  fetchJSON('data/events.json').then((e) => { E = e; eventsState = 'ok'; indexEvents(); refreshInteractions(); monthsYear = null; renderMonths(); if (S.sel) renderSel(true); }).catch((e) => {
     console.warn('events unavailable', e); eventsState = 'missing'; updateHappening(); if (S.sel) renderSel(true);
   });
   if (!store.get('hinted', false)) {
@@ -310,7 +312,8 @@ function setBaseStyle(mode) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', k === mode ? 'visible' : 'none');
   }
   const im = mode !== 'plain';
-  for (const id of ['land', 'lakes', 'geo-tint']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', im ? 'none' : (id === 'geo-tint' && !S.layers.geo ? 'none' : 'visible'));
+  for (const id of ['land', 'geo-tint']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', im ? 'none' : (id === 'geo-tint' && !S.layers.geo ? 'none' : 'visible'));
+  if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-opacity', im ? 0 : 1);
   document.querySelectorAll('#basesel button').forEach((b) => b.classList.toggle('on', b.dataset.base === mode));
   S.styleDirty = true; restyleFills();
 }
@@ -345,10 +348,12 @@ function setLabelFilters(ci, y) {
 
 /* ---------------- year application (rAF-batched) ---------------- */
 let frameQueued = false, lastInteractions = 0, interTimer = null, lastLabels = 0, labelTimer = null;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function setYear(y, opts = {}) {
   y = clampY(fixZero(Math.round(y), opts.dir || 1));
   if (y === S.year && !opts.force) return;
   S.year = y;
+  if (!opts.keepMonth) S.month = opts.month || 0;
   renderYearLabel(y);
   setThumb(y);
   if (!frameQueued) { frameQueued = true; requestAnimationFrame(() => { frameQueued = false; applyYear(); }); }
@@ -379,6 +384,7 @@ function applyYear(force) {
     else labelTimer = setTimeout(() => { lastLabels = performance.now(); setLabelFilters(S.chunk, S.year); }, 130);
   }
   S.shownYear = y;
+  renderMonths();
   // Interaction lines are heavier: throttle while scrubbing, settle after.
   const now = performance.now();
   clearTimeout(interTimer);
@@ -400,11 +406,16 @@ map.on('moveend', saveSoon);
 
 /* ---------------- interactions: wars, battles, treaties ---------------- */
 let actorQ = [];
-let warBattles = new Map();
+let warBattles = new Map(), warBattlesYear = new Map();
 function indexEvents() {
   actorQ = E.actors.map((a) => a[0]);
-  warBattles = new Map();
-  E.battles.forEach((b, i) => { if (b[5] >= 0) { let a = warBattles.get(b[5]); if (!a) warBattles.set(b[5], (a = [])); a.push(i); } });
+  warBattles = new Map(); warBattlesYear = new Map();
+  E.battles.forEach((b, i) => {
+    if (b[5] < 0) return;
+    let a = warBattles.get(b[5]); if (!a) warBattles.set(b[5], (a = [])); a.push(i);
+    let m = warBattlesYear.get(b[5]); if (!m) warBattlesYear.set(b[5], (m = new Map()));
+    let l = m.get(b[2]); if (!l) m.set(b[2], (l = [])); l.push(i);
+  });
   const d = $('#build-info'); if (d && E.built) d.textContent = `Event data built ${E.built}: ${E.wars.length.toLocaleString()} wars, ${E.battles.length.toLocaleString()} battles, ${E.treaties.length.toLocaleString()} treaties.`;
 }
 
@@ -511,12 +522,30 @@ function setEventVisibility() {
 const MAX_WARS = 36, MAX_BATTLES = 45;
 let current = { wars: [], treaties: [], battles: [], events: [] };
 
+// Is a dated item visible in month mode? (same year: up to and including the month)
+const inMonth = (y, m) => !S.month || y < S.year || (m || 0) <= S.month;
+// Where a war's lines meet: the centre of this year's battles if there are any (so it
+// follows the fighting); otherwise the war's own coordinates; and when Wikidata only
+// gives a broad region (e.g. "West Africa"), the point between the participants.
+function warHub(w, y, locs) {
+  const W = E.wars[w], by = warBattlesYear.get(w);
+  let bs = by && (by.get(y) || by.get(y - 1) || by.get(y + 1));
+  if (bs && S.month && y === S.year) {
+    const near = bs.filter((b) => E.battles[b][2] === y && E.battles[b][8] && Math.abs(E.battles[b][8] - S.month) <= 1);
+    if (near.length) bs = near;
+  }
+  if (bs) return centroid(bs.map((b) => [E.battles[b][3], E.battles[b][4]]));
+  const broad = W[8] === 1 || W[8] === -1;
+  if (W[5] != null && !(broad && locs.length > 1)) return [W[5], W[6]];
+  return locs.length > 1 ? centroid(locs.map((l) => l.p)) : W[5] != null ? [W[5], W[6]] : null;
+}
+
 function warGeometry(w, y, feats, hubs, props) {
   const W = E.wars[w];
   const yy = Math.max(W[2], Math.min(W[3], y));
   const locs = W[7].map((a) => locate(a, yy)).filter((l) => l && l.p);
   if (!locs.length) return;
-  const hub = W[5] != null ? [W[5], W[6]] : locs.length > 1 ? centroid(locs.map((l) => l.p)) : null;
+  const hub = warHub(w, yy, locs);
   if (!hub) return;
   const seen = new Set();
   for (const l of locs) {
@@ -553,22 +582,24 @@ function refreshInteractions() {
   if (sel?.type === 'war' || sel?.type === 'battle') {
     const wid = sel.type === 'war' ? sel.id : E.battles[sel.id][5];
     for (const b of warBattles.get(wid) || (sel.type === 'battle' ? [sel.id] : [])) {
-      const B = E.battles[b]; if (B[2] > y && sel.type === 'war' && y >= E.wars[wid][2]) continue;
-      bfeats.push(pt([B[3], B[4]], { b, now: B[2] === y || (sel.type === 'battle' && b === sel.id), nm: B[1] }));
+      const B = E.battles[b]; if ((B[2] > y || !inMonth(B[2], B[8])) && sel.type === 'war' && y >= E.wars[wid][2]) continue;
+      bfeats.push(pt([B[3], B[4]], { b, now: (B[2] === y && (!S.month || B[8] === S.month)) || (sel.type === 'battle' && b === sel.id), nm: B[1] }));
     }
     if (sel.type === 'battle' && !warBattles.get(wid)) { const B = E.battles[sel.id]; bfeats.push(pt([B[3], B[4]], { b: sel.id, now: true, nm: B[1] })); }
   } else {
     const bs = [];
-    for (let i = lowerBound(E.battles, y, 2); i < E.battles.length && E.battles[i][2] === y; i++) bs.push(i);
-    bs.sort((a, b) => E.battles[b][6] - E.battles[a][6]);
+    for (let i = lowerBound(E.battles, y, 2); i < E.battles.length && E.battles[i][2] === y; i++) if (inMonth(y, E.battles[i][8])) bs.push(i);
+    // in month mode: this month's battles first, then earlier ones (faded)
+    const cur = (b) => !S.month || E.battles[b][8] === S.month;
+    bs.sort((a, b) => (cur(b) - cur(a)) || E.battles[b][6] - E.battles[a][6]);
     allBattles = bs;
-    for (const b of bs.slice(0, MAX_BATTLES)) { const B = E.battles[b]; bfeats.push(pt([B[3], B[4]], { b, now: true, nm: B[1] })); }
+    for (const b of bs.slice(0, MAX_BATTLES)) { const B = E.battles[b]; bfeats.push(pt([B[3], B[4]], { b, now: cur(b), nm: B[1] })); }
   }
   map.getSource('battles').setData(FC(bfeats));
 
   // Treaties signed in the last few years, fading with age
   const tfeats = [], tl = [];
-  for (let i = lowerBound(E.treaties, y - 3, 2); i < E.treaties.length && E.treaties[i][2] <= y; i++) tl.push(i);
+  for (let i = lowerBound(E.treaties, y - 3, 2); i < E.treaties.length && E.treaties[i][2] <= y; i++) if (inMonth(E.treaties[i][2], E.treaties[i][7])) tl.push(i);
   if (sel?.type === 'treaty' && !tl.includes(sel.id)) tl.push(sel.id);
   for (const t of tl) {
     const T = E.treaties[t], op = sel?.type === 'treaty' ? (t === sel.id ? 1 : 0.15) : 1 - (y - T[2]) * 0.22;
@@ -582,7 +613,7 @@ function refreshInteractions() {
 
   // Key events happening this year
   const kev = [], EV = E.events || [];
-  for (let i = 0; i < EV.length; i++) { const e = EV[i]; if (e[2] > y) break; if (e[3] >= y) kev.push(i); }
+  for (let i = 0; i < EV.length; i++) { const e = EV[i]; if (e[2] > y) break; if (e[3] >= y && inMonth(e[2], e[9])) kev.push(i); }
   if (sel?.type === 'event' && !kev.includes(sel.id)) kev.push(sel.id);
   kev.sort((a, b) => EV[b][6] - EV[a][6]);
   const maxEv = Math.max(1, ...kev.slice(0, 3).map((i) => EV[i][6]));
@@ -674,9 +705,20 @@ async function wiki(title) {
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   wikiCache.set(title, p); return p;
 }
+// Resolve the English Wikipedia title for a Wikidata id (exact), else search by name.
+const titleCache = new Map();
+function wikiTitle({ q, name, hint }) {
+  const key = q || name + '|' + (hint || '');
+  if (titleCache.has(key)) return titleCache.get(key);
+  const byQ = q ? fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${q}&props=sitelinks&sitefilter=enwiki&format=json&origin=*`)
+    .then((r) => r.json()).then((d) => d.entities?.[q]?.sitelinks?.enwiki?.title || null).catch(() => null) : Promise.resolve(null);
+  const p = byQ.then((t) => t || fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(name + (hint ? ' ' + hint : ''))}&srlimit=1&format=json&origin=*`)
+    .then((r) => r.json()).then((d) => d.query?.search?.[0]?.title || name).catch(() => name));
+  titleCache.set(key, p); return p;
+}
 function wikiBlock(title) {
   const id = 'w' + Math.random().toString(36).slice(2);
-  wiki(title).then((d) => {
+  Promise.resolve(title).then(wiki).then((d) => {
     const el = document.getElementById(id); if (!el) return;
     if (!d || !d.extract) { el.innerHTML = navigator.onLine ? '' : '<div class="empty">Offline — summary unavailable.</div>'; return; }
     el.innerHTML = `<div class="wiki">${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="" loading="lazy">` : ''}<p>${esc(d.extract)}</p></div>
@@ -695,6 +737,7 @@ const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : Math.min($('#sheet').
 function padMap() { map.easeTo({ padding: sheetPad(), duration: 300 }); }
 function closeSheet() {
   $('#sheet').hidden = true;
+  S.stack = [];
   $('#btn-year').classList.remove('on');
   S.yf = 'all';
   padMap();
@@ -714,12 +757,28 @@ function itemHTML({ act, color, t1, t2, yr, icon }) {
 // Tappable chips for participants: jump to that country (or place) in the current year.
 function actorChips(list, y, color, max = 10) {
   const seen = new Set(), out = [];
-  for (const a of list) {
+  const rank = (a) => { const l = locate(a, y); return l && l.row != null ? 0 : l && l.p ? 1 : 2; };
+  const sorted = list.map((a) => [a, rank(a)]).sort((x, z) => x[1] - z[1]);
+  for (const [a, r] of sorted) {
     const nm = actorName(a, y); if (seen.has(nm)) continue; seen.add(nm);
-    out.push(`<button class="chip" data-act="actor:${a}"><i style="background:${color}"></i>${esc(nm)}</button>`);
+    out.push(`<button class="chip${r === 2 ? ' ghost' : ''}" data-act="actor:${a}"><i style="background:${r === 2 ? '#555' : color}"></i>${esc(nm)}</button>`);
   }
   const more = out.length > max ? `<span class="chip ghost">+${out.length - max}</span>` : '';
   return out.length ? `<div class="chips">${out.slice(0, max).join('')}${more}</div>` : '';
+}
+
+const GEO_KIND = { range: 'Mountain range', desert: 'Desert', basin: 'Basin', plateau: 'Plateau', plain: 'Plain', delta: 'Delta', valley: 'Valley',
+  tundra: 'Tundra', wetland: 'Wetland', peninsula: 'Peninsula', isthmus: 'Isthmus', region: 'Region', sea: 'Sea', ocean: 'Ocean', peak: 'Mountain',
+  low: 'Depression', river: 'River', lake: 'Lake' };
+const GEO_HINT = { river: 'river', lake: 'lake', range: 'mountains', desert: 'desert', peak: 'mountain' };
+// Which polities cover a point this year (uses what's drawn on screen).
+function heldBy(at, y) {
+  if (!at || S.chunk < 0) return [];
+  const px = map.project(at);
+  const fs = map.queryRenderedFeatures(px, { layers: [`fill${S.chunk}`] }).filter((f) => f.properties.f <= y && f.properties.t >= y);
+  const out = [];
+  for (const f of fs) { const r = P.rows[f.properties.i]; if (!out.includes(r[0])) out.push(r[0]); if (r[8] >= 0 && !out.includes(r[8])) out.push(r[8]); }
+  return out;
 }
 
 const YF = [['all', 'All'], ['wars', 'Wars'], ['battles', 'Battles'], ['treaties', 'Treaties'], ['alliances', 'Alliances'], ['events', 'Key events']];
@@ -728,7 +787,7 @@ function yearPanel(y) {
   const rels = activeRelations(y);
   const counts = { wars: current.wars.length, battles: current.battles.length, treaties: current.treaties.length, alliances: rels.length, events: (current.events || []).length };
   const f = S.yf, show = (k) => f === 'all' || f === k;
-  let h = `<div class="kicker">The world in</div><div class="sheet-title">${esc(yStr(y))}</div>`;
+  let h = `<div class="kicker">The world in</div><div class="sheet-title">${S.month ? MONTHS[S.month - 1] + ' ' : ''}${esc(yStr(y))}</div>`;
   h += `<div class="fchips">${YF.map(([k, l]) => (k === 'all' || counts[k]) ? `<button class="fchip${f === k ? ' on' : ''}" data-act="yf:${k}">${l}${k !== 'all' ? ` <span>${counts[k]}</span>` : ''}</button>` : '').join('')}</div>`;
   if (!E) h += `<div class="empty">${noEvents()}</div>`;
   if (show('wars') && counts.wars) {
@@ -743,8 +802,10 @@ function yearPanel(y) {
       return `<div class="group">${itemHTML({ act: 'event:' + i, color: kc, t1: ev[1], t2: kn, yr: span(ev[2], ev[3]) })}${actorChips(ev[7], y, kc, 5)}</div>`; }).join('');
   }
   if (show('battles') && counts.battles) {
-    h += `<div class="sec">Battles this year</div>`;
-    h += current.battles.slice(0, f === 'battles' ? 100 : 8).map((b) => itemHTML({ act: 'battle:' + b, color: COL.battle, t1: E.battles[b][1], t2: E.battles[b][5] >= 0 ? E.wars[E.battles[b][5]][1] : '' })).join('');
+    h += `<div class="sec">${S.month ? `Battles — ${MONTHS[S.month - 1]} first, then earlier in ${esc(yStr(y))}` : 'Battles this year'}</div>`;
+    const mk = (b) => (S.month ? (E.battles[b][8] === S.month ? -1 : 13 - (E.battles[b][8] || 0)) : E.battles[b][8] || 13);
+    const bl = current.battles.slice().sort((a, b) => mk(a) - mk(b));
+    h += bl.slice(0, f === 'battles' ? 100 : 8).map((b) => itemHTML({ act: 'battle:' + b, color: COL.battle, t1: E.battles[b][1], t2: E.battles[b][5] >= 0 ? E.wars[E.battles[b][5]][1] : '', yr: E.battles[b][8] ? MONTHS[E.battles[b][8] - 1] : '' })).join('');
     if (f === 'all' && counts.battles > 8) h += `<button class="more" data-act="yf:battles">All ${counts.battles} battles ›</button>`;
   }
   if (show('treaties') && counts.treaties) {
@@ -777,7 +838,7 @@ function renderSel(update) {
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
     h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${P.rows[sel.row][3] === 1 ? 'Empire' : 'Polity'} · ${span(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
-    h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null ? ` · part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
+    h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? ` · part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
     h += `<div data-wiki="${esc(nm[1])}">${keepWiki && keepWiki.dataset.wiki === nm[1] ? keepWiki.innerHTML : wikiBlock(nm[1])}</div>`;
     const wars = polityWars(sel, y);
     const self = new Set([nm[0], memberOf != null ? P.names[memberOf][0] : '']);
@@ -806,11 +867,12 @@ function renderSel(update) {
     h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
     const bs = (warBattles.get(sel.id) || []).slice().sort((a, b) => E.battles[a][2] - E.battles[b][2]);
     h += `<div class="sec">Battles${bs.length ? ` (${bs.length})` : ''}</div>`;
-    h += bs.length ? bs.slice(0, 60).map((b) => itemHTML({ act: 'battle:' + b, color: E.battles[b][2] <= y ? COL.battle : '#6b5d3a', t1: E.battles[b][1], yr: yStr(E.battles[b][2]) })).join('') : '<div class="empty">No located battles recorded.</div>';
+    bs.sort((a, b) => E.battles[a][2] - E.battles[b][2] || (E.battles[a][8] || 0) - (E.battles[b][8] || 0));
+    h += bs.length ? bs.slice(0, 60).map((b) => itemHTML({ act: 'battle:' + b, color: E.battles[b][2] <= y ? COL.battle : '#6b5d3a', t1: E.battles[b][1], yr: (E.battles[b][8] ? MONTHS[E.battles[b][8] - 1] + ' ' : '') + yStr(E.battles[b][2]) })).join('') : '<div class="empty">No located battles recorded.</div>';
     if (!(y >= W[2] && y <= W[3])) h += `<button class="more" data-act="year:${W[2]}">Jump to the start (${yStr(W[2])}) ›</button>`;
   } else if (sel.type === 'battle') {
     const B = E.battles[sel.id];
-    h += `<div class="kicker"><span class="dot battle"></span>Battle · ${yStr(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
+    h += `<div class="kicker"><span class="dot battle"></span>Battle · ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${yStr(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
     if (B[5] >= 0) h += `<div class="sheet-sub">Part of <a href="#" data-act="war:${B[5]}">${esc(E.wars[B[5]][1])}</a></div>`;
     if (B[7].length) h += actorChips(B[7], B[2], COL.battle, 20);
     h += `<div data-wiki="${esc(B[1])}">${wikiBlock(B[1])}</div>`;
@@ -830,12 +892,41 @@ function renderSel(update) {
     h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1])}</div>`;
   } else if (sel.type === 'year') {
     h += yearPanel(y);
+  } else if (sel.type === 'geo') {
+    const g = sel.g, kind = GEO_KIND[g.c] || 'Place';
+    h += `<div class="kicker"><span class="dot geo"></span>${kind}${g.e ? ` · ${Number(g.e).toLocaleString()} m` : ''}</div><div class="sheet-title">${esc(g.n)}</div>`;
+    const held = heldBy(sel.at, y);
+    h += `<div class="sheet-sub">${held.length ? `In ${esc(yStr(y))} part of` : `No mapped state here in ${esc(yStr(y))}`}</div>`;
+    if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
+    if (!sel.wiki) sel.wiki = wikiTitle({ q: g.q, name: g.n, hint: GEO_HINT[g.c] || '' });
+    h += `<div data-wiki="geo:${esc(g.n)}">${keepWiki && keepWiki.dataset.wiki === 'geo:' + g.n ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+    if (g.q) h += `<a class="wlink" href="https://www.wikidata.org/wiki/${esc(g.q)}" target="_blank" rel="noopener">Wikidata ›</a>`;
   }
+  const prev = S.stack?.length ? S.stack[S.stack.length - 1] : null;
+  if (prev) h = `<button class="back" data-act="back:0">‹ ${esc(selLabel(prev))}</button>` + h;
   const body = $('#sheet-body'), st = $('#sheet').scrollTop;
   if (update && !$('#sheet').hidden) { body.innerHTML = h; $('#sheet').scrollTop = st; } else openSheet(h);
 }
 
+const sameSel = (a, b) => a && b && a.type === b.type && (a.id ?? a.n ?? a.g?.n) === (b.id ?? b.n ?? b.g?.n);
+function selLabel(s) {
+  if (!s) return '';
+  if (s.type === 'polity') return P.names[s.n][0];
+  if (s.type === 'war') return E.wars[s.id][1];
+  if (s.type === 'battle') return E.battles[s.id][1];
+  if (s.type === 'treaty') return E.treaties[s.id][1];
+  if (s.type === 'event') return E.events[s.id][1];
+  if (s.type === 'rel') return P.names[P.rows[s.id][0]][0];
+  if (s.type === 'geo') return s.g.n;
+  if (s.type === 'year') return 'The world in ' + yStr(s.year || S.year);
+  return '';
+}
 function select(sel, opts = {}) {
+  // Remember where we came from so the sheet can offer "‹ Back to …"
+  if (S.sel && !opts.back && !sameSel(S.sel, sel) && !$('#sheet').hidden) {
+    S.stack = (S.stack || []).concat([{ ...S.sel, year: S.sel.type === 'year' ? S.year : S.sel.year }]).slice(-20);
+  }
+  if (sel.type === 'year') sel.year = S.year;
   S.sel = sel;
   $('#btn-year').classList.toggle('on', sel?.type === 'year');
   setEventVisibility();
@@ -862,7 +953,7 @@ function doAct(act) {
     if (S.year < W[2] || S.year > W[3]) setYear(W[2]);
     select({ type: 'war', id: i }, { fly: W[5] != null ? [W[5], W[6]] : null });
   } else if (k === 'battle') {
-    const B = E.battles[i]; setYear(B[2]);
+    const B = E.battles[i]; setYear(B[2], { month: B[8] || 0, force: true }); renderYearLabel(S.year);
     select({ type: 'battle', id: i }, { fly: [B[3], B[4]], zoom: 3.5 });
   } else if (k === 'treaty') {
     const T = E.treaties[i]; setYear(T[2]);
@@ -875,6 +966,9 @@ function doAct(act) {
     if (l && l.row != null) return selectName(P.rows[l.row][0]);
     if (l && l.p) { map.flyTo({ center: l.p, zoom: Math.max(map.getZoom(), 3), padding: sheetPad(), essential: true }); toast(`${l.name} — no mapped borders for ${yStr(S.year)}`); }
     else toast(`${E.actors[i][1]} isn't on the map for ${yStr(S.year)}`);
+  } else if (k === 'back') {
+    const prev = S.stack.pop(); if (!prev) return;
+    select(prev, { back: true });
   } else if (k === 'yf') {
     S.yf = v; setEventVisibility(); renderSel(true); refreshInteractions();
   } else if (k === 'rel') {
@@ -902,17 +996,32 @@ map.on('click', (e) => {
   const p = e.point, pad = 14;
   const box = [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
   const has = (id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none';
-  const evLayers = ['kev', 'battle', 'treaty-pt', 'hub', 'war-line', 'treaty-line'].filter(has);
-  const ev = evLayers.length ? map.queryRenderedFeatures(box, { layers: evLayers }) : [];
-  // prefer non-dimmed items
-  const pick = ev.find((f) => !f.properties.dim) || ev[0];
-  if (pick) {
+  const openEvent = (pick) => {
     const pr = pick.properties;
     if (pick.layer.id === 'battle') return doAct('battle:' + pr.b);
     if (pick.layer.id === 'kev') return select({ type: 'event', id: pr.e });
     if (pick.layer.id.startsWith('treaty')) return doAct('treaty:' + pr.t);
     return select({ type: 'war', id: pr.w });
+  };
+  // 1. points (generous box) 2. geography labels 3. lines (tight box) 4. countries
+  const ptLayers = ['kev', 'battle', 'treaty-pt', 'hub'].filter(has);
+  const pts = ptLayers.length ? map.queryRenderedFeatures(box, { layers: ptLayers }) : [];
+  const pick = pts.find((f) => !f.properties.dim) || pts[0];
+  if (pick) return openEvent(pick);
+  // Geography: labels (and lakes) are tappable; they win over the country underneath.
+  const geoL = ['geo-peak', 'lake-lbl', 'river-lbl', 'geo-sea', 'geo-land', 'geo-land2'].filter(has);
+  const gf = geoL.length ? map.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: geoL }) : [];
+  const lakeHit = !gf.length && map.getLayer('lakes') ? map.queryRenderedFeatures(p, { layers: ['lakes'] }) : [];
+  const g0 = gf[0] || lakeHit[0];
+  if (g0) {
+    const pr = g0.properties, lid = g0.layer.id;
+    const g = lid === 'river-lbl' ? { n: pr.name, c: 'river' } : lid === 'lake-lbl' || lid === 'lakes' ? { n: pr.name, c: 'lake', q: pr.wikidataid } : { n: pr.n, c: pr.c, q: pr.q, e: pr.e };
+    if (g.n) return select({ type: 'geo', g, at: [e.lngLat.lng, e.lngLat.lat] });
   }
+  const lnLayers = ['war-line', 'treaty-line'].filter(has);
+  const lns = lnLayers.length ? map.queryRenderedFeatures([[p.x - 5, p.y - 5], [p.x + 5, p.y + 5]], { layers: lnLayers }) : [];
+  const ln = lns.find((f) => !f.properties.dim) || lns[0];
+  if (ln) return openEvent(ln);
   const fl = [`fill${S.chunk}`].filter(has);
   const pf = map.queryRenderedFeatures(p, { layers: fl }).filter((f) => f.properties.f <= S.year && f.properties.t >= S.year);
   if (pf.length) {
@@ -925,7 +1034,7 @@ map.on('click', (e) => {
 });
 map.on('mousemove', (e) => {
   if (S.chunk < 0) return;
-  const ls = ['kev', 'battle', 'hub', 'war-line', 'treaty-pt', `fill${S.chunk}`].filter((id) => map.getLayer(id));
+  const ls = ['kev', 'battle', 'hub', 'war-line', 'treaty-pt', 'geo-peak', 'lake-lbl', 'river-lbl', 'geo-sea', 'geo-land', 'geo-land2', `fill${S.chunk}`].filter((id) => map.getLayer(id));
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ls }).some((f) => !f.properties.f || (f.properties.f <= S.year && f.properties.t >= S.year)) ? 'pointer' : '';
 });
 
@@ -940,9 +1049,35 @@ function setThumb(y) {
 }
 function renderYearLabel(y) {
   const [n, e] = fmtYear(y);
+  $('#year-month').textContent = S.month ? MONTHS[S.month - 1] : '';
   $('#year-num').textContent = n;
   $('#year-era').textContent = e;
 }
+// Month strip: shown when the year has month-dated battles, treaties or events.
+function monthsWithData(y) {
+  const has = new Array(13).fill(0);
+  if (!E) return has;
+  for (let i = lowerBound(E.battles, y, 2); i < E.battles.length && E.battles[i][2] === y; i++) has[E.battles[i][8] || 0]++;
+  for (let i = lowerBound(E.treaties, y, 2); i < E.treaties.length && E.treaties[i][2] === y; i++) has[E.treaties[i][7] || 0]++;
+  for (let i = lowerBound(E.events, y, 2); i < E.events.length && E.events[i][2] === y; i++) has[E.events[i][9] || 0]++;
+  return has;
+}
+let monthsYear = null;
+function renderMonths() {
+  const el = $('#months'), y = S.year;
+  if (monthsYear !== y) {
+    monthsYear = y;
+    const has = monthsWithData(y);
+    const any = has.slice(1).some(Boolean);
+    el.hidden = !any;
+    if (any) el.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}" class="${has[i + 1] ? 'has' : ''}">${m[0]}<i></i></button>`).join('');
+  }
+  el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.m === S.month));
+}
+function setMonth(m) {
+  S.month = m; renderYearLabel(S.year); renderMonths(); refreshInteractions();
+}
+$('#months').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { stopPlay(); setMonth(+b.dataset.m === S.month ? 0 : +b.dataset.m); } });
 
 // Drag anywhere on the track. Hold still for a moment to switch to fine mode:
 // then every FINE_PX of movement is one year, so you can land on an exact year.
@@ -1023,8 +1158,20 @@ function startPlay() {
   if (S.year >= MAX_Y) setYear(MIN_Y);
   S.playing = true; $('#play').classList.add('on');
   playPos = yearToPos(S.year); playLast = performance.now();
+  let mAcc = 0;
   const loop = (now) => {
     const dt = Math.min(0.1, (now - playLast) / 1000); playLast = now;
+    if (speed <= 0.25 && E) {
+      // Month by month: ~0.25s per month at ¼×, ~0.6s at ⅒×; years without month data are skipped.
+      mAcc += dt; const step = speed === 0.1 ? 0.6 : 0.25;
+      if (mAcc >= step) {
+        mAcc = 0;
+        if (S.month && S.month < 12 && monthsWithData(S.year).slice(S.month + 1).some(Boolean)) setMonth(S.month + 1);
+        else if (!S.month && monthsWithData(S.year).slice(1).some(Boolean)) setMonth(1);
+        else { let y = S.year + 1 === 0 ? 1 : S.year + 1; if (y > MAX_Y) { stopPlay(); return; } setYear(y); playPos = yearToPos(y); }
+      }
+      playRaf = requestAnimationFrame(loop); return;
+    }
     playPos += dt * 0.011 * speed;
     let y = posToYear(playPos);
     // Never skip years at slow speeds: advance by at most one year per step.
