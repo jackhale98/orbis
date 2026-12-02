@@ -914,8 +914,8 @@ function ylinks(a, b) {
   return `${ylink(a)}<span class="ydash">–</span>${ylink(b)}`;
 }
 function itemHTML({ act, color, t1, t2, yr, icon }) {
-  return `<button class="item" data-act="${esc(act)}">${icon ? `<span class="ricon" style="color:${color}">${icon}</span>` : `<span class="dot" style="background:${color}"></span>`}
-    <span class="tx"><div class="t1">${esc(t1)}</div>${t2 ? `<div class="t2">${esc(t2)}</div>` : ''}</span>${yr ? `<span class="yr">${esc(yr)}</span>` : ''}</button>`;
+  // An index line: mark, name, dotted leader, dates; the description runs underneath.
+  return `<button class="item" data-act="${esc(act)}">${icon ? `<span class="ricon" style="color:${color}">${icon}</span>` : `<span class="dot" style="background:${color}"></span>`}<span class="t1">${esc(t1)}</span><span class="lead"></span><span class="yr">${yr ? esc(yr) : ''}</span>${t2 ? `<span class="t2">${esc(t2)}</span>` : ''}</button>`;
 }
 // Tappable chips for participants: jump to that country (or place) in the current year.
 function actorChips(list, y, color, max = 10) {
@@ -1000,9 +1000,9 @@ function renderSel(update) {
     const rowsNow = polityRowsNow(sel.n);
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
     const kd = P.rows[sel.row][3];
-    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory' : 'Polity'} · ${ylinks(sp[0], sp[1])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory' : 'Polity'}, ${ylinks(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
-    h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? ` · part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
+    h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? `, part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
     const wkey = nm[1] || 'n:' + nm[0];
     h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt)}</div>`;
@@ -1029,7 +1029,7 @@ function renderSel(update) {
   } else if (sel.type === 'war') {
     const W = E.wars[sel.id];
     const yy = Math.max(W[2], Math.min(W[3], y));
-    h += `<div class="kicker"><span class="dot war"></span>War · ${ylinks(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
+    h += `<div class="kicker"><span class="dot war"></span>War, ${ylinks(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
     h += `<div class="sheet-sub">${y < W[2] ? `Starts in ${W[2] - y} years` : y > W[3] ? `Ended ${y - W[3]} years ago` : `Year ${y - W[2] + 1} of ${W[3] - W[2] + 1}`}</div>`;
     h += `<div class="sec">Participants</div>${actorChips(W[7], yy, COL.war, 30) || '<div class="empty">Not recorded</div>'}`;
     if (!W.unnamed) h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
@@ -1040,22 +1040,22 @@ function renderSel(update) {
     if (!(y >= W[2] && y <= W[3])) h += `<button class="more" data-act="year:${W[2]}">Jump to the start (${yStr(W[2])}) ›</button>`;
   } else if (sel.type === 'battle') {
     const B = E.battles[sel.id];
-    h += `<div class="kicker"><span class="dot battle"></span>Battle · ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${ylink(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
+    h += `<div class="kicker"><span class="dot battle"></span>Battle, ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${ylink(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
     if (B[5] >= 0) h += `<div class="sheet-sub">Part of <a href="#" data-act="war:${B[5]}">${esc(E.wars[B[5]][1])}</a></div>`;
     if (B[7].length) h += actorChips(B[7], B[2], COL.battle, 20);
     h += `<div data-wiki="${esc(B[1])}">${wikiBlock(B[1])}</div>`;
   } else if (sel.type === 'treaty') {
     const T = E.treaties[sel.id];
-    h += `<div class="kicker"><span class="dot treaty"></span>Treaty · ${ylink(T[2])}</div><div class="sheet-title">${esc(T[1])}</div>`;
+    h += `<div class="kicker"><span class="dot treaty"></span>Treaty, ${ylink(T[2])}</div><div class="sheet-title">${esc(T[1])}</div>`;
     h += `<div class="sec">Parties</div>${actorChips(T[6], T[2], COL.treaty, 30)}`;
     h += `<div data-wiki="${esc(T[1])}">${wikiBlock(T[1])}</div>`;
   } else if (sel.type === 'rel') {
     const r = P.rows[sel.id];
-    h += `<div class="kicker"><span class="dot ally"></span>Alliance / union · ${ylinks(r[1], r[2])}</div><div class="sheet-title">${esc(P.names[r[0]][0])}</div>`;
+    h += `<div class="kicker"><span class="dot ally"></span>Alliance or union, ${ylinks(r[1], r[2])}</div><div class="sheet-title">${esc(P.names[r[0]][0])}</div>`;
     h += `<div class="sec">Members</div>` + (r[9] || []).map((c) => itemHTML({ act: 'name:' + c, color: COL.ally, t1: P.names[c][0] })).join('');
   } else if (sel.type === 'event') {
     const ev = E.events[sel.id], [kname, kcol] = EV_KIND[ev[8]] || EV_KIND.event;
-    h += `<div class="kicker"><span class="dot" style="background:${kcol}"></span>${kname} · ${ylinks(ev[2], ev[3])}</div><div class="sheet-title">${esc(ev[1])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:${kcol}"></span>${kname}, ${ylinks(ev[2], ev[3])}</div><div class="sheet-title">${esc(ev[1])}</div>`;
     if (ev[7].length) h += `<div class="sec">Involved</div>` + actorChips(ev[7], ev[2], kcol);
     h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1])}</div>`;
   } else if (sel.type === 'year') {
@@ -1073,7 +1073,7 @@ function renderSel(update) {
   } else if (sel.type === 'city') {
     const c = CITIES[sel.id], p = popAt(c[3], y);
     h += `<div class="kicker"><span class="dot" style="background:#ffd98a"></span>City</div><div class="sheet-title">${esc(c[0])}</div>`;
-    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`} · estimates ${ylinks(c[3][0], c[3][c[3].length - 2])}</div>`;
+    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`}; estimates for ${ylinks(c[3][0], c[3][c[3].length - 2])}</div>`;
     h += sparkline(c[3], y);
     const held = heldBy([c[1], c[2]], y);
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
@@ -1082,7 +1082,7 @@ function renderSel(update) {
     h += `<div class="muted">Estimates: Tertius Chandler, <i>Four Thousand Years of Urban Growth</i> (1987), geocoded by Reba, Reitsma &amp; Seto (2016, CC BY 4.0). Between estimates the size is interpolated.</div>`;
   } else if (sel.type === 'anc') {
     const a = ANC[sel.id];
-    h += `<div class="kicker"><span class="dot" style="background:#e8d6ad"></span>Ancient place · ${PTYPE[a[5]] || 'Place'}</div><div class="sheet-title">${esc(a[0])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:#e8d6ad"></span>Ancient place: ${(PTYPE[a[5]] || 'Place').toLowerCase()}</div><div class="sheet-title">${esc(a[0])}</div>`;
     h += `<div class="sheet-sub">Attested ${ylinks(a[3], a[4])}</div>`;
     const held = heldBy([a[1], a[2]], y);
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
@@ -1091,7 +1091,7 @@ function renderSel(update) {
     h += `<a class="wlink" href="https://pleiades.stoa.org/places/${a[7]}" target="_blank" rel="noopener">Pleiades gazetteer ›</a>`;
   } else if (sel.type === 'geo') {
     const g = sel.g, kind = GEO_KIND[g.c] || 'Place';
-    h += `<div class="kicker"><span class="dot geo"></span>${kind}${g.e ? ` · ${Number(g.e).toLocaleString()} m` : ''}</div><div class="sheet-title">${esc(g.n)}</div>`;
+    h += `<div class="kicker"><span class="dot geo"></span>${kind}${g.e ? `, ${Number(g.e).toLocaleString()} m` : ''}</div><div class="sheet-title">${esc(g.n)}</div>`;
     const held = heldBy(sel.at, y);
     h += `<div class="sheet-sub">${held.length ? `In ${esc(yStr(y))} part of` : `No mapped state here in ${esc(yStr(y))}`}</div>`;
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
@@ -1553,6 +1553,7 @@ function addPlaceLayers() {
     filter: ['<=', ['get', 't'], ['step', ['zoom'], -1, 3, 0, 4.5, 1, 6, 2]],
     paint: { 'text-color': '#efe3c6', 'text-halo-color': 'rgba(20,14,4,.85)', 'text-halo-width': 1.1 } }, 'z-geolabel');
   map.addLayer({ id: 'city-dot', type: 'circle', source: 'cities', layout: { visibility: v, 'circle-sort-key': ['get', 'p'] },
+    filter: ['>=', ['get', 'p'], ['step', ['zoom'], 250000, 2.4, 80000, 3.4, 25000, 4.5, 0]],
     paint: { 'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'p']], 0, 2, 300, 4.5, 1500, 11],
       'circle-color': 'rgba(255,240,205,0.7)', 'circle-stroke-color': '#3a2a0a', 'circle-stroke-width': 1 } }, 'kev-glow');
   map.addLayer({ id: 'city-lbl', type: 'symbol', source: 'cities', layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'],

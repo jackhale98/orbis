@@ -261,3 +261,155 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
    timeline it tucks under. Keep the timeline — play, speed, slider — always on top. */
 #sheet { position: relative; z-index: 1; }
 #timeline { position: relative; z-index: 2; }
+
+/* ======================================================================
+   Atlas theme
+   Controls are "printed on the map": white type and icons with a dark halo,
+   no panels. Reading surfaces (sheet, search, menus) are plate paper with a
+   Caslon text face, set like a gazetteer entry and an atlas index.
+   ====================================================================== */
+@font-face { font-family: 'Orbis Caslon'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Orbis Caslon'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-ext-400-normal.woff2) format('woff2'); unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Orbis Caslon'; font-style: italic; font-weight: 400; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-400-italic.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Orbis Caslon'; font-style: italic; font-weight: 400; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-ext-400-italic.woff2) format('woff2'); unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Orbis Caslon'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Orbis Caslon'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url(fonts/web/libre-caslon-text-latin-ext-700-normal.woff2) format('woff2'); unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  --paper: #e6e9e1; --paper-2: #dde1d7; --ink: #1c2629; --ink-2: #5b6766; --rule: #a9b1aa; --link: #2f4f7f;
+  --p-war: #a8322a; --p-battle: #9a6b12; --p-treaty: #2d7466; --p-ally: #8a6a1c; --p-event: #6b4e9a;
+  --serif: 'Orbis Caslon', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --halo: 0 0 2px rgba(4,7,10,.95), 0 0 5px rgba(4,7,10,.75), 0 1px 2px rgba(4,7,10,.9);
+  --halo-f: drop-shadow(0 0 1.2px rgba(4,7,10,.95)) drop-shadow(0 0 4px rgba(4,7,10,.65));
+}
+
+/* ---------- controls printed on the map ---------- */
+#timeline { background: none; border: 0; box-shadow: none; padding: 0 14px calc(var(--sb) + 12px); }
+@media (min-width: 660px) { #timeline { border: 0; } }
+#year-num { font-family: var(--serif); font-weight: 700; font-size: 44px; letter-spacing: 0; color: #fff; text-shadow: var(--halo);
+  font-variant-numeric: lining-nums tabular-nums; }
+#year-era, #year-month { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 19px; color: #fff; text-shadow: var(--halo); }
+#year-month { color: #ffe6a3; }
+.step { color: #fff; text-shadow: var(--halo); font-size: 36px; }
+.step:active { background: rgba(255,255,255,.12); }
+.speed { background: none; border: 1.5px solid rgba(255,255,255,.85); color: #fff; text-shadow: var(--halo);
+  box-shadow: 0 0 0 1px rgba(4,7,10,.55), inset 0 0 0 1px rgba(4,7,10,.35); font-family: var(--serif); font-size: 15px; }
+.play { background: none; width: 48px; height: 48px; }
+.play svg { width: 30px; height: 30px; fill: #fff; filter: var(--halo-f); }
+.play.on svg, .play:active svg { fill: #ffe6a3; }
+#track::before { top: 12px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.4); box-shadow: 0 0 0 1px rgba(4,7,10,.55), 0 1px 3px rgba(4,7,10,.6); }
+#track-fill { top: 12px; height: 3px; background: #fff; }
+#thumb { top: 4px; width: 19px; height: 19px; background: #fff; box-shadow: 0 0 0 2px rgba(4,7,10,.8), 0 2px 6px rgba(0,0,0,.6); }
+#ticks { color: #fff; text-shadow: var(--halo); font-family: var(--serif); font-size: 12px; font-style: italic; }
+#ticks span::before { background: #fff; box-shadow: 0 0 2px #000; }
+.fab { background: none; border: 0; width: 46px; height: 46px; }
+.fab svg { stroke: #fff; stroke-width: 2.1; filter: var(--halo-f); width: 24px; height: 24px; }
+.fab svg .pip { fill: #fff; }
+.fab:active { background: rgba(255,255,255,.12); }
+#btn-year.on { background: rgba(255,255,255,.16); }
+.badge { top: 0; right: 0; border: 0; box-shadow: 0 0 0 1.5px rgba(4,7,10,.8); font-family: var(--serif); font-size: 12px; }
+#monthrail button { background: none; color: rgba(255,255,255,.55); text-shadow: var(--halo); font-family: var(--serif); font-size: 14px; font-weight: 400; }
+#monthrail button.has { color: #fff; }
+#monthrail button.has i { box-shadow: 0 0 2px #000; }
+#monthrail button.on { background: none; color: #ffe6a3; font-weight: 700; }
+#monthrail button.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; background: #ffe6a3; box-shadow: 0 0 2px #000; }
+#monthrail button:first-child { font-style: italic; }
+#hint { background: var(--paper); color: var(--ink); font-family: var(--serif); font-weight: 400; font-style: italic; }
+#hint::after { border-left-color: var(--paper); }
+
+/* ---------- the sheet: a gazetteer entry on plate paper ---------- */
+#panel > #sheet { width: min(640px, calc(100% - 12px)); }
+#sheet { background: var(--paper); color: var(--ink); border: 0; border-radius: 6px; margin: 0 0 4px; padding: 14px 18px 16px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.45); font-family: var(--serif); max-height: 50vh; }
+#sheet::before { content: ""; position: absolute; left: 12px; right: 12px; top: 8px; height: 3px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); opacity: .55; }
+#sheet.peek { max-height: 84px; }
+.grab { background: var(--rule); margin: 6px auto 6px; height: 4px; }
+#sheet .x { background: none; color: var(--ink-2); top: 16px; }
+#sheet .x:active { background: rgba(28,38,41,.08); }
+#sheet .peekbtn svg { stroke: var(--ink-2); }
+#sheet-body { display: flex; flex-direction: column; }
+#sheet-body > * { flex: none; }
+#sheet-body .back { order: -3; }
+#sheet-body .sheet-title { order: -2; }
+.back { background: none; color: var(--link); font-family: var(--serif); font-style: italic; font-size: 15px; padding: 0; margin: 4px 0 6px; }
+.sheet-title { font-family: var(--serif); font-weight: 700; font-size: 25px; line-height: 1.15; color: var(--ink); margin: 6px 84px 2px 0; letter-spacing: -.005em; }
+.kicker { font-family: var(--serif); font-style: italic; font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink-2); gap: 7px; margin-bottom: 2px; }
+.kicker .dot, .item .dot, .chip i { border-radius: 1px; width: 9px; height: 9px; }
+.sheet-sub { font-family: var(--serif); font-size: 15px; color: var(--ink-2); margin: 2px 0 8px; }
+.sheet-sub a { color: var(--link); }
+.ylink { color: var(--link); border-bottom: 1px dotted var(--link); font-family: var(--serif); font-variant-numeric: oldstyle-nums; font-weight: 400; }
+.kicker .ylink { font-weight: 400; }
+.wiki { color: var(--ink); font-family: var(--serif); font-size: 16px; line-height: 1.55; display: block; margin: 8px 0 2px; }
+.wiki p { -webkit-line-clamp: 6; }
+.wiki img { float: right; width: 84px; height: 84px; margin: 4px 0 6px 12px; border-radius: 0; border: 1px solid var(--rule); padding: 2px; background: #fff; }
+.wlink { color: var(--link); font-family: var(--serif); font-style: italic; font-size: 14.5px; text-decoration: none; border-bottom: 1px dotted var(--link); align-self: flex-start; }
+.sec { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink);
+  margin: 16px 0 4px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.empty, .muted { font-family: var(--serif); font-style: italic; color: var(--ink-2) !important; font-size: 14.5px !important; }
+.muted { margin-top: 10px; line-height: 1.45; }
+/* index lines: name …… dates */
+#sheet .item, #results .item { display: grid; grid-template-columns: 12px minmax(0, max-content) 1fr auto; column-gap: 6px; align-items: baseline;
+  padding: 6px 0; border: 0; font-family: var(--serif); color: var(--ink); }
+#sheet .item .t1, #results .item .t1 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheet .item .lead, #results .item .lead { border-bottom: 1.5px dotted var(--rule); transform: translateY(-.28em); min-width: 10px; }
+#sheet .item .yr, #results .item .yr { font-size: 15px; color: var(--ink-2); font-variant-numeric: oldstyle-nums; }
+#sheet .item .t2, #results .item .t2 { grid-column: 2 / -1; font-size: 14px; font-style: italic; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheet .item .dot, #results .item .dot { transform: translateY(-1px); }
+#sheet .item:active, #results .item:active { background: rgba(28,38,41,.06); }
+.ricon { width: 12px; height: auto; background: none; font-size: 12px; }
+/* participants: an inline run of names with legend swatches */
+#sheet .chips { display: block; margin: 2px 0 4px; line-height: 1.75; }
+#sheet .group .chips { margin: 0 0 0 18px; }
+#sheet .chip { display: inline; background: none; border: 0; padding: 0; margin-right: 12px; font-family: var(--serif); font-size: 15px; color: var(--link);
+  border-bottom: 1px dotted rgba(47,79,127,.55); white-space: nowrap; }
+#sheet .chip i { margin-right: 5px; vertical-align: 1px; }
+#sheet .chip.ghost { color: var(--ink-2); border-bottom-color: transparent; }
+#sheet .group { border: 0; padding: 0 0 4px; }
+.more { color: var(--link); font-family: var(--serif); font-style: italic; }
+/* year panel filters: words, the chosen one underlined */
+.fchips { margin: 6px -18px 4px; padding: 0 18px 4px; gap: 16px; }
+.fchip { background: none; border: 0; padding: 4px 0; border-radius: 0; font-family: var(--serif); font-size: 16px; color: var(--ink-2); }
+.fchip span { color: var(--ink-2); font-variant-numeric: oldstyle-nums; }
+.fchip.on { background: none; color: var(--ink); border-bottom: 2px solid var(--ink); }
+.fchip.on span { color: var(--ink); }
+.spark path { stroke: var(--p-battle); } .spark circle { fill: var(--p-battle); } .spark line { stroke: var(--link); }
+.spark-axis { color: var(--ink-2); font-family: var(--serif); font-style: italic; }
+/* colour keys deepened to read on paper */
+#sheet .dot.war, #sheet .item .dot[style*="#ff6a3d"] { background: var(--p-war) !important; }
+#sheet .dot.battle { background: var(--p-battle); } #sheet .dot.treaty { background: var(--p-treaty); } #sheet .dot.ally { background: var(--p-ally); }
+
+/* ---------- other reading surfaces in the same paper ---------- */
+.pop, .card, .menu { background: var(--paper); color: var(--ink); border: 0; border-radius: 6px; font-family: var(--serif); box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+.pop-title { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.tog { border-top-color: var(--rule); font-size: 16px; }
+.tog small { color: var(--ink-2); font-style: italic; font-size: 13.5px; }
+.tog .sw { background: #b9c0b8; }
+.tog input:checked + .sw { background: var(--ink); }
+.dot.empire { border-color: var(--ink); } .dot.people { border-color: var(--ink-2); }
+.seg, #yinput { background: #fff; border-color: var(--rule); color: var(--ink); }
+.seg button { color: var(--ink-2); } .seg button.on { background: var(--ink); color: var(--paper); }
+#yinput { font-family: var(--serif); }
+.quick button, .acts button { background: none; border: 1px solid var(--rule); font-family: var(--serif); color: var(--ink); }
+.acts button.pri { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.prose p { color: var(--ink); font-size: 15.5px; line-height: 1.5; }
+.prose a { color: var(--link); }
+.menu button { color: var(--ink); font-family: var(--serif); }
+.menu button.on { background: rgba(28,38,41,.08); } .menu button b { color: var(--ink); }
+.menu button small { color: var(--ink-2); font-style: italic; }
+.modal.full { background: var(--paper); }
+.sbar { border-bottom-color: var(--rule); }
+#q { background: #fff; border-color: var(--rule); color: var(--ink); font-family: var(--serif); }
+#scancel { color: var(--link); font-family: var(--serif); }
+#results .item { padding: 9px 0; border-bottom: 1px solid rgba(169,177,170,.5); }
+#results .empty { padding: 14px 0; }
+#toast { background: var(--paper); color: var(--ink); border: 0; font-family: var(--serif); box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+#splash .logo { font-family: var(--serif); font-weight: 700; letter-spacing: .3em; }
+#splash .sub { font-family: var(--serif); font-style: italic; }
+.ylink:focus-visible, .chip:focus-visible, .item:focus-visible, .fab:focus-visible, button:focus-visible { outline: 2px solid #ffe6a3; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { #sheet, .menu, .card, #search { animation: none !important; transition: none !important; } }
