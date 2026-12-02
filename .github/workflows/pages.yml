@@ -24,6 +24,12 @@ jobs:
             git fetch --depth 1 origin tiles
             mkdir -p _tiles && git --work-tree=_tiles checkout FETCH_HEAD -- .
           fi
+      - name: Fetch offline Wikipedia summaries (if built)
+        run: |
+          if git ls-remote --exit-code origin summaries >/dev/null; then
+            git fetch --depth 1 origin summaries
+            mkdir -p _summaries && git --work-tree=_summaries checkout FETCH_HEAD -- .
+          fi
       - name: Stamp service worker cache version
         run: sed -i "s/const VERSION = 'orbis-v1'/const VERSION = 'orbis-${GITHUB_SHA::8}'/" sw.js
       - name: Assemble site
@@ -31,6 +37,7 @@ jobs:
           mkdir -p _site
           cp -r index.html app.js style.css sw.js manifest.webmanifest icons vendor fonts data _site/
           if [ -d _tiles ]; then mkdir -p _site/tiles && cp -r _tiles/. _site/tiles/ && rm -rf _site/tiles/.git; fi
+          if [ -d _summaries ]; then mkdir -p _site/summaries && cp -r _summaries/. _site/summaries/ && rm -rf _site/summaries/.git; fi
           touch _site/.nojekyll
       - uses: actions/setup-python@v5
         with:

@@ -1,0 +1,38 @@
+name: Build offline Wikipedia summaries
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 12 * *'   # monthly refresh
+  push:
+    branches: [main]
+    paths: [build/summaries.py, .github/workflows/summaries.yml]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: summaries
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 build/summaries.py out
+      - name: Publish to summaries branch
+        # kept off main so monthly text changes don't bloat the history
+        run: |
+          cd out
+          git init -q -b summaries
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Wikipedia summaries ($(date -u +%Y-%m-%d))"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" summaries
+          cd ..
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
