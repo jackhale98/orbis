@@ -14,6 +14,7 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 - **Map style** (Layers): *Plain*, *Relief* (Natural Earth II, a painted physical map) or *Satellite* (NASA Blue Marble); country colours become tints over imagery.
 - **Months**: when a year has dated battles, treaties or events, a month rail appears down the left of the globe — tap or slide along it to see that month's fighting (earlier months fade). At ¼× and ⅒× playback steps month by month. About 81% of battles have a month (95% after 1800, 19% before AD 1000).
 - **Back**: moving from a war to a country or battle adds a "‹ Back" link to the sheet.
+- **Cities & ancient places** (Layers): cities sized by their population that year — tap for a population chart; Pleiades ancient places appear as you zoom in.
 - **Tap geography** (seas, ranges, deserts, peaks, rivers, lakes) for its Wikipedia summary and who held it that year.
 - **Playback**: the speed button next to play goes from ⅒× to 4×. **Hold still on the timeline** to switch to fine mode and move one year at a time.
 - **Search** empires, wars, battles and treaties.
@@ -28,6 +29,8 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 |---|---|---|
 | Borders 3400 BC–2024 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank | CC BY 4.0 (simplified and split by era here) |
 | Peoples & cultural regions where no state is mapped (dashed) | [historical-basemaps](https://github.com/aourednik/historical-basemaps) by André Ourednik — used only to fill gaps | GPL-3.0 |
+| City populations 2250 BC–1975 (1,588 cities) | Tertius Chandler (1987), geocoded by [Reba, Reitsma & Seto 2016](https://doi.org/10.6084/m9.figshare.2059494) | CC BY 4.0 |
+| Ancient places (13,000 settlements, forts, ports, sanctuaries) | [Pleiades](https://pleiades.stoa.org) | CC BY |
 | Wars, battles, treaties | [Wikidata](https://www.wikidata.org) | CC0 |
 | Coastlines, lakes, rivers, seas, ranges, deserts, peaks; Relief map | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
 | Satellite map | NASA Blue Marble Next Generation (topography & bathymetry) | Public domain |

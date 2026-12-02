@@ -36,7 +36,7 @@ a { color: var(--accent); }
 
 /* top buttons */
 #topbar { position: fixed; top: calc(var(--st) + 10px); right: 10px; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
-.fab { width: 44px; height: 44px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+.fab { width: 44px; height: 44px; border-radius: 22px; background: rgba(16, 22, 36, .9);
   border: 1px solid var(--line); display: grid; place-items: center; }
 .fab svg { width: 21px; height: 21px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fab:active { transform: scale(.94); }
@@ -211,7 +211,7 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #monthrail.show { opacity: 1; transform: none; pointer-events: auto; }
 #monthrail.cramped { opacity: 0; pointer-events: none; }
 #monthrail button { flex: 1 1 0; max-height: 30px; min-height: 17px; border-radius: 9px; font-size: 11.5px; font-weight: 600; color: #6b7487;
-  background: rgba(16, 22, 36, .78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); position: relative; }
+  background: rgba(16, 22, 36, .88); position: relative; }
 #monthrail button:first-child { max-height: 34px; margin-bottom: 4px; color: var(--muted); }
 #monthrail button.has { color: var(--text); }
 #monthrail button.has i { position: absolute; right: 4px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--battle); }
@@ -220,3 +220,9 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 #monthrail.drag button.on { transform: scale(1.12); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 
 .dot.people { background: transparent; border: 2px dashed #cfd6e2; }
+
+/* While the globe moves, drop the blur (it is recomputed every frame) */
+body.moving #timeline, body.moving #sheet, body.moving .pop { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(16, 22, 36, .94); }
+.spark { width: 100%; height: 64px; display: block; margin: 6px 0 0; }
+.spark-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.dot.place { background: #ffd98a; }

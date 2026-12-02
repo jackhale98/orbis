@@ -7,7 +7,7 @@ const SHELL = [
   'data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
-const DATA = [...Array(13).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json']);
+const DATA = [...Array(13).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/base/geo.json']);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

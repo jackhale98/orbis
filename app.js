@@ -46,7 +46,7 @@ const S = {
   year: 1500,
   chunk: -1,
   shownYear: null,
-  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
+  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, places: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
   sel: null,           // {type:'polity'|'war'|'battle'|'treaty'|'year', ...}
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
@@ -117,6 +117,11 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   [P] = await Promise.all([politiesReady, mapReady]);
   indexPolities();
   addInteractionLayers();
+  addPlaceLayers();
+  idle(() => {
+    fetchJSON('data/places/pleiades.json').then((d) => { ANC = d.places; refreshPlaces(); }).catch(() => {});
+    fetchJSON('data/places/cities.json').then((d) => { CITIES = d.cities; refreshPlaces(); }).catch(() => {});
+  });
   const ci = chunkOf(S.year);
   await loadChunk(ci);
   baseReady.then(addBase).catch(console.warn);
@@ -368,7 +373,8 @@ function showChunks(cur) {
     const warm = Math.abs(c - cur) <= 1;
     for (const l of kindLayers(c)) {
       if (!map.getLayer(l.id)) continue;
-      let v = l.label ? c === cur : warm;
+      // neighbours keep only their fills drawn (cheap, and enough to avoid a blank flash)
+      let v = l.label ? c === cur : c === cur || (warm && /^(fill|ppl)/.test(l.id));
       if (l.id.startsWith('emp')) v = v && S.layers.empires;
       if (l.id.startsWith('rel')) v = v && catOn('alliances');
       if (/^(ppl|ppe|lbp)/.test(l.id)) v = v && S.layers.peoples;
@@ -426,6 +432,7 @@ function applyYear(force) {
   }
   S.shownYear = y;
   renderMonths();
+  refreshPlacesSoon();
   // Interaction lines are heavier: throttle while scrubbing, settle after.
   const now = performance.now();
   clearTimeout(interTimer);
@@ -444,6 +451,9 @@ function saveSoon() {
   }, 400);
 }
 map.on('moveend', saveSoon);
+// Frosted-glass blur is re-rendered every frame the map moves; switch it off while moving.
+map.on('movestart', () => document.body.classList.add('moving'));
+map.on('moveend', () => document.body.classList.remove('moving'));
 
 /* ---------------- interactions: wars, battles, treaties ---------------- */
 let actorQ = [];
@@ -988,6 +998,25 @@ function renderSel(update) {
     const ws = []; E.wars.forEach((w, i) => { if (w[7].includes(sel.id)) ws.push(i); });
     if (ws.length) h += `<div class="sec">Wars (${ws.length})</div>` + ws.slice(0, 30).map((w) => itemHTML({ act: 'war:' + w, color: COL.war, t1: E.wars[w][1], yr: span(E.wars[w][2], E.wars[w][3]) })).join('');
     if (q) h += `<a class="wlink" href="https://www.wikidata.org/wiki/${q}" target="_blank" rel="noopener">Wikidata ›</a>`;
+  } else if (sel.type === 'city') {
+    const c = CITIES[sel.id], p = popAt(c[3], y);
+    h += `<div class="kicker"><span class="dot" style="background:#ffd98a"></span>City</div><div class="sheet-title">${esc(c[0])}</div>`;
+    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`}</div>`;
+    h += sparkline(c[3], y);
+    const held = heldBy([c[1], c[2]], y);
+    if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
+    if (!sel.wiki) sel.wiki = wikiTitle({ name: c[0] });
+    h += `<div data-wiki="city:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'city:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+    h += `<div class="muted">Estimates: Tertius Chandler, <i>Four Thousand Years of Urban Growth</i> (1987), geocoded by Reba, Reitsma &amp; Seto (2016, CC BY 4.0). Between estimates the size is interpolated.</div>`;
+  } else if (sel.type === 'anc') {
+    const a = ANC[sel.id];
+    h += `<div class="kicker"><span class="dot" style="background:#e8d6ad"></span>Ancient place · ${PTYPE[a[5]] || 'Place'}</div><div class="sheet-title">${esc(a[0])}</div>`;
+    h += `<div class="sheet-sub">Attested ${esc(span(a[3], a[4]))}</div>`;
+    const held = heldBy([a[1], a[2]], y);
+    if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
+    if (!sel.wiki) sel.wiki = wikiTitle({ name: a[0].split('/')[0].replace(/[\[\]‘’]/g, ''), hint: 'ancient' });
+    h += `<div data-wiki="anc:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'anc:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+    h += `<a class="wlink" href="https://pleiades.stoa.org/places/${a[7]}" target="_blank" rel="noopener">Pleiades gazetteer ›</a>`;
   } else if (sel.type === 'geo') {
     const g = sel.g, kind = GEO_KIND[g.c] || 'Place';
     h += `<div class="kicker"><span class="dot geo"></span>${kind}${g.e ? ` · ${Number(g.e).toLocaleString()} m` : ''}</div><div class="sheet-title">${esc(g.n)}</div>`;
@@ -1015,6 +1044,8 @@ function selLabel(s) {
   if (s.type === 'rel') return P.names[P.rows[s.id][0]][0];
   if (s.type === 'geo') return s.g.n;
   if (s.type === 'actor') return E.actors[s.id][1];
+  if (s.type === 'city') return CITIES[s.id][0];
+  if (s.type === 'anc') return ANC[s.id][0];
   if (s.type === 'year') return 'The world in ' + yStr(s.year || S.year);
   return '';
 }
@@ -1063,6 +1094,14 @@ function doAct(act) {
     if (l && l.row != null) return selectName(P.rows[l.row][0]);
     // No borders for this participant: give it its own sheet (so "‹ Back" works) and mark where it was.
     select({ type: 'actor', id: i }, { fly: l && l.p ? l.p : null, zoom: 3 });
+  } else if (k === 'city') {
+    const c = CITIES[i], s0 = c[3];
+    if (popAt(s0, S.year) <= 0) setYear(s0[0]);
+    select({ type: 'city', id: i }, { fly: [c[1], c[2]], zoom: 4 });
+  } else if (k === 'anc') {
+    const a = ANC[i];
+    if (S.year < a[3] || S.year > a[4]) setYear(Math.max(a[3], Math.min(a[4], 1)));
+    select({ type: 'anc', id: i }, { fly: [a[1], a[2]], zoom: 5 });
   } else if (k === 'back') {
     const prev = S.stack.pop(); if (!prev) return;
     select(prev, { back: true });
@@ -1095,13 +1134,15 @@ map.on('click', (e) => {
   const has = (id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none';
   const openEvent = (pick) => {
     const pr = pick.properties;
+    if (pick.layer.id === 'city-dot') return select({ type: 'city', id: pr.c });
+    if (pick.layer.id === 'anc-dot') return select({ type: 'anc', id: pr.a });
     if (pick.layer.id === 'battle') return doAct('battle:' + pr.b);
     if (pick.layer.id === 'kev') return select({ type: 'event', id: pr.e });
     if (pick.layer.id.startsWith('treaty')) return doAct('treaty:' + pr.t);
     return select({ type: 'war', id: pr.w });
   };
   // 1. points (generous box) 2. geography labels 3. lines (tight box) 4. countries
-  const ptLayers = ['kev', 'battle', 'treaty-pt', 'hub'].filter(has);
+  const ptLayers = ['kev', 'battle', 'treaty-pt', 'hub', 'city-dot', 'anc-dot'].filter(has);
   const pts = ptLayers.length ? map.queryRenderedFeatures(box, { layers: ptLayers }) : [];
   const pick = pts.find((f) => !f.properties.dim) || pts[0];
   if (pick) return openEvent(pick);
@@ -1345,10 +1386,88 @@ document.querySelectorAll('#layers input').forEach((inp) => {
     S.layers[inp.dataset.layer] = inp.checked; store.set('layers', S.layers);
     if (map.getLayer('rivers')) map.setLayoutProperty('rivers', 'visibility', S.layers.rivers ? 'visible' : 'none');
     setGeoVisibility();
+    setPlacesVisibility();
     if (S.chunk >= 0) showChunks(S.chunk);
     setEventVisibility();
   };
 });
+
+/* ---------------- cities (population through time) & ancient places (Pleiades) ---------------- */
+let CITIES = null, ANC = null;
+const PTYPE = { s: 'Settlement', v: 'Village', f: 'Fort', p: 'Port', t: 'Sanctuary / temple', o: 'Oasis' };
+// Population in year y, interpolated between the recorded estimates (none outside them,
+// except that cities still recorded after 1900 are carried to today).
+function popAt(series, y) {
+  const n = series.length / 2; if (!n) return 0;
+  const y0 = series[0], yl = series[(n - 1) * 2];
+  if (y < y0) return 0;
+  if (y >= yl) return yl >= 1900 || y === yl ? series[(n - 1) * 2 + 1] : 0;
+  for (let i = 0; i < n - 1; i++) {
+    const ya = series[i * 2], yb = series[i * 2 + 2];
+    if (y >= ya && y <= yb) {
+      const pa = series[i * 2 + 1], pb = series[i * 2 + 3];
+      if (yb - ya > 600) return y - ya < 150 ? pa : yb - y < 150 ? pb : 0; // too long a gap to guess across
+      return pa + (pb - pa) * ((y - ya) / (yb - ya));
+    }
+  }
+  return 0;
+}
+function addPlaceLayers() {
+  map.addSource('cities', { type: 'geojson', data: FC([]) });
+  map.addSource('ancient', { type: 'geojson', data: FC([]) });
+  const v = S.layers.places ? 'visible' : 'none';
+  map.addLayer({ id: 'anc-dot', type: 'circle', source: 'ancient', layout: { visibility: v },
+    filter: ['<=', ['get', 't'], ['step', ['zoom'], -1, 2.2, 0, 3.8, 1, 5.2, 2]],
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.8, 6, 3.2], 'circle-color': '#e8d6ad', 'circle-stroke-color': '#2a2110', 'circle-stroke-width': 0.8 } }, 'z-events');
+  map.addLayer({ id: 'anc-lbl', type: 'symbol', source: 'ancient', layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'],
+    'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 7, 12], 'text-offset': [0, 0.7], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['get', 't'] },
+    filter: ['<=', ['get', 't'], ['step', ['zoom'], -1, 3, 0, 4.5, 1, 6, 2]],
+    paint: { 'text-color': '#efe3c6', 'text-halo-color': 'rgba(20,14,4,.85)', 'text-halo-width': 1.1 } }, 'z-geolabel');
+  map.addLayer({ id: 'city-dot', type: 'circle', source: 'cities', layout: { visibility: v, 'circle-sort-key': ['get', 'p'] },
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'p']], 0, 2, 300, 4.5, 1500, 11],
+      'circle-color': 'rgba(255,240,205,0.85)', 'circle-stroke-color': '#3a2a0a', 'circle-stroke-width': 1 } }, 'z-events');
+  map.addLayer({ id: 'city-lbl', type: 'symbol', source: 'cities', layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'],
+    'text-size': ['interpolate', ['linear'], ['sqrt', ['get', 'p']], 0, 10, 1500, 13.5], 'text-offset': [0, 0.9], 'text-anchor': 'top',
+    'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['-', 0, ['get', 'p']] },
+    filter: ['>=', ['get', 'p'], ['step', ['zoom'], 200000, 2.5, 60000, 3.5, 15000, 5, 0]],
+    paint: { 'text-color': '#fff4dc', 'text-halo-color': 'rgba(30,20,4,.85)', 'text-halo-width': 1.2 } }, 'z-label');
+}
+function refreshPlaces() {
+  if (!map.getSource('cities')) return;
+  const y = S.year;
+  if (CITIES) {
+    const f = [];
+    for (let i = 0; i < CITIES.length; i++) { const c = CITIES[i], p = popAt(c[3], y); if (p > 0) f.push(pt([c[1], c[2]], { c: i, p: Math.round(p), nm: c[0] })); }
+    map.getSource('cities').setData(FC(f));
+  }
+  if (ANC) {
+    const f = [];
+    for (let i = 0; i < ANC.length; i++) { const a = ANC[i]; if (a[3] <= y && a[4] >= y) f.push(pt([a[1], a[2]], { a: i, t: a[6], nm: a[0] })); }
+    map.getSource('ancient').setData(FC(f));
+  }
+}
+function setPlacesVisibility() {
+  for (const id of ['anc-dot', 'anc-lbl', 'city-dot', 'city-lbl']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', S.layers.places ? 'visible' : 'none');
+}
+let placesTimer = null, lastPlaces = 0;
+function refreshPlacesSoon() {
+  const now = performance.now(); clearTimeout(placesTimer);
+  if (!(S.dragging || S.playing) || now - lastPlaces > 250) { lastPlaces = now; refreshPlaces(); }
+  else placesTimer = setTimeout(() => { lastPlaces = performance.now(); refreshPlaces(); }, 260);
+}
+function sparkline(series, y) {
+  const n = series.length / 2; if (n < 2) return '';
+  const xs = [], ps = []; for (let i = 0; i < n; i++) { xs.push(series[i * 2]); ps.push(series[i * 2 + 1]); }
+  const x0 = xs[0], x1 = xs[n - 1], pm = Math.max(...ps), W = 300, H = 64;
+  const X = (x) => ((x - x0) / (x1 - x0 || 1)) * W, Y = (p) => H - 4 - (p / pm) * (H - 10);
+  const d = xs.map((x, i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(ps[i]).toFixed(1)}`).join('');
+  const cx = Math.max(x0, Math.min(x1, y));
+  return `<svg viewBox="0 0 ${W} ${H}" class="spark"><path d="${d}" fill="none" stroke="#ffd98a" stroke-width="2"/>
+    <line x1="${X(cx)}" x2="${X(cx)}" y1="0" y2="${H}" stroke="#8fb8ff" stroke-width="1.5" stroke-dasharray="3 3"/>
+    ${xs.map((x, i) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(ps[i]).toFixed(1)}" r="2.2" fill="#ffd98a"/>`).join('')}</svg>
+    <div class="spark-axis"><span>${esc(yStr(x0))}</span><span>${esc(yStr(x1))}</span></div>`;
+}
+const fmtPop = (p) => (p >= 1e6 ? (p / 1e6).toFixed(p >= 1e7 ? 0 : 1) + ' million' : p >= 1e3 ? Math.round(p / 1e3) + ',000' : String(Math.round(p)));
 
 /* ---------------- random moment ---------------- */
 function pickWeighted(n, w) {
@@ -1398,11 +1517,15 @@ function buildSearch() {
     E.treaties.forEach((t, i) => items.push({ k: 't', i, label: t[1], s: norm(t[1]), yr: yStr(t[2]), w: t[5] / 50 }));
     (E.events || []).forEach((e, i) => items.push({ k: 'e', i, label: e[1], s: norm(e[1]), yr: span(e[2], e[3]), w: e[6] / 50 }));
   }
+  if (CITIES) CITIES.forEach((c, i) => items.push({ k: 'c', i, label: c[0], s: norm(c[0]), yr: 'city', w: 1 }));
+  if (ANC) ANC.forEach((a, i) => a[6] < 2 && items.push({ k: 'a', i, label: a[0], s: norm(a[0]), yr: span(a[3], a[4]), w: 0.5 }));
+  if (true) {
+  }
   searchIndex = items;
 }
-const ICON = { p: ['◉', '#8fb8ff'], w: ['⚔', COL.war], b: ['✦', COL.battle], t: ['✎', COL.treaty], e: ['★', COL.event] };
+const ICON = { p: ['◉', '#8fb8ff'], w: ['⚔', COL.war], b: ['✦', COL.battle], t: ['✎', COL.treaty], e: ['★', COL.event], c: ['●', '#ffd98a'], a: ['⌂', '#e8d6ad'] };
 function runSearch(q) {
-  if (!searchIndex || (E && !searchIndex.some((x) => x.k === 'w'))) buildSearch();
+  if (!searchIndex || (E && !searchIndex.some((x) => x.k === 'w')) || (CITIES && !searchIndex.some((x) => x.k === 'c')) || (ANC && !searchIndex.some((x) => x.k === 'a'))) buildSearch();
   q = norm(q.trim());
   const out = $('#results');
   if (!q) { out.innerHTML = '<div class="empty" style="padding:14px 0">Try “Mongol”, “Hastings”, “Westphalia” or “Ottoman”.</div>'; return; }
@@ -1414,7 +1537,7 @@ function runSearch(q) {
   res.sort((a, b) => b[1] - a[1]);
   out.innerHTML = res.slice(0, 50).map(([it]) => {
     const [ic, col] = ICON[it.k];
-    const act = it.k === 'p' ? 'name:' + it.n : ({ w: 'war:', b: 'battle:', t: 'treaty:', e: 'event:' })[it.k] + it.i;
+    const act = it.k === 'p' ? 'name:' + it.n : ({ w: 'war:', b: 'battle:', t: 'treaty:', e: 'event:', c: 'city:', a: 'anc:' })[it.k] + it.i;
     return itemHTML({ act, icon: ic, color: col, t1: it.label, yr: it.yr });
   }).join('') || '<div class="empty" style="padding:14px 0">No matches.</div>';
 }
