@@ -104,9 +104,10 @@ def items(classes, part_of=False, min_sl=0):
     out = {}
     qs = []
     for vals in batches(ids):
-        qs.append(f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {"?y" if part_of else ""} WHERE {{
+        qs.append(f'''SELECT ?x ?s1 ?s2 ?s3 ?p1 ?p2 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {"?y" if part_of else ""} WHERE {{
   VALUES ?x {{ {vals} }}
   OPTIONAL {{ ?x wdt:P580 ?s1 }} OPTIONAL {{ ?x wdt:P585 ?s2 }} OPTIONAL {{ ?x wdt:P571 ?s3 }}
+  OPTIONAL {{ ?x p:P580/psv:P580/wikibase:timePrecision ?p1 }} OPTIONAL {{ ?x p:P585/psv:P585/wikibase:timePrecision ?p2 }}
   OPTIONAL {{ ?x wdt:P582 ?e1 }} OPTIONAL {{ ?x wdt:P576 ?e2 }}
   OPTIONAL {{ ?x wdt:P625 ?c }}
   OPTIONAL {{ ?x wdt:P276 ?l . ?l wdt:P625 ?lc }}
@@ -119,9 +120,11 @@ def items(classes, part_of=False, min_sl=0):
         for b in res:
             x = qid(b['x']['value'])
             o = out.setdefault(x, {'id': x, 's': None, 'e': None, 'c': None, 'sl': 0, 'lab': None, 'title': None, 'y': set()})
-            for k in ('s1', 's2', 's3'):
+            for k, pk in (('s1', 'p1'), ('s2', 'p2'), ('s3', None)):
                 if val(b, k) and o['s'] is None:
                     o['s'] = year(val(b, k))
+                    prec = int(val(b, pk) or 0) if pk else 0
+                    o['m'] = int(val(b, k)[-15:-13]) if prec >= 10 and o['s'] > 0 else 0
             for k in ('e1', 'e2'):
                 if val(b, k) and o['e'] is None:
                     o['e'] = year(val(b, k))
@@ -212,6 +215,9 @@ def derive(wars, wp, battles, bp):
         if not w.get('own') and (w['c'] is None or len(pts) >= 3):
             if pts:
                 w['c'] = (round(sum(p[0] for p in pts) / len(pts), 3), round(sum(p[1] for p in pts) / len(pts), 3))
+                w['hk'] = 2
+        if 'hk' not in w:
+            w['hk'] = 0 if w.get('own') else (1 if w['c'] else -1)
 
 
 
@@ -325,10 +331,10 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
         'sources': credits,
         'fields': {
             'actors': ['qid', 'label', 'lon', 'lat'],
-            'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors'],
-            'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors'],
-            'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors'],
-            'events': ['qid', 'title', 'start', 'end', 'lon', 'lat', 'sitelinks', 'actors', 'kind'],
+            'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors', 'hub (0 own coords, 1 broad location, 2 battle centre, -1 none)'],
+            'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors', 'month (0 unknown)'],
+            'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors', 'month'],
+            'events': ['qid', 'title', 'start', 'end', 'lon', 'lat', 'sitelinks', 'actors', 'kind', 'month'],
         },
         'events': [],
         'actors': [],
@@ -341,17 +347,29 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
     for w in war_list:
         c = w['c'] or (None, None)
         e = w['e'] if (w['e'] is not None and w['e'] >= w['s']) else w['s']
-        out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ()))])
+        out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ())), w.get('hk', -1)])
     for b in sorted((b for b in battles.values() if keep(b) and b['c']), key=lambda b: b['s']):
         war = next((widx[y] for y in b['y'] if y in widx), -1)
-        out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ()))])
+        out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ())), b.get('m', 0)])
     for t in sorted((t for t in treaties.values() if keep(t) and len(tp.get(t['id'], ())) >= 2), key=lambda t: t['s']):
         c = t['c'] or (None, None)
-        out['treaties'].append([t['id'], label(t), t['s'], c[0], c[1], t['sl'], refs(tp.get(t['id'], ()))])
+        out['treaties'].append([t['id'], label(t), t['s'], c[0], c[1], t['sl'], refs(tp.get(t['id'], ())), t.get('m', 0)])
 
     for e in sorted((e for e in (events or {}).values() if keep(e) and e['c']), key=lambda e: e['s']):
         end = e['e'] if (e['e'] is not None and e['s'] <= e['e'] <= e['s'] + 30) else e['s']
-        out['events'].append([e['id'], label(e), e['s'], end, e['c'][0], e['c'][1], e['sl'], refs((ep or {}).get(e['id'], ())), e.get('kind', 'event')])
+        out['events'].append([e['id'], label(e), e['s'], end, e['c'][0], e['c'][1], e['sl'], refs((ep or {}).get(e['id'], ())), e.get('kind', 'event'), e.get('m', 0)])
+    # How much month-level dating is there? (decides whether a month view is worth it)
+    from collections import Counter
+    tot, mon = Counter(), Counter()
+    for b in out['battles']:
+        era = 'before 1000' if b[2] < 1000 else 'before 1500' if b[2] < 1500 else 'before 1800' if b[2] < 1800 else '1800+'
+        tot[era] += 1; mon[era] += 1 if b[8] else 0
+    for era in ('before 1000', 'before 1500', 'before 1800', '1800+'):
+        if tot[era]:
+            log(f'MONTHS battles {era}: {mon[era]}/{tot[era]} = {100 * mon[era] // tot[era]}%')
+    log(f"MONTHS battles all: {sum(mon.values())}/{sum(tot.values())}; events {sum(1 for e in out['events'] if e[9])}/{len(out['events'])}; "
+        f"treaties {sum(1 for t in out['treaties'] if t[7])}/{len(out['treaties'])}")
+    log('HUBS', Counter(w[8] for w in out['wars']))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, 'w'), separators=(',', ':'), ensure_ascii=False)
     print('wrote', OUT, os.path.getsize(OUT), 'bytes;',
