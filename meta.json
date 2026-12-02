@@ -1,0 +1,18 @@
+{
+ "sat": {
+  "title": "NASA Blue Marble (topography & bathymetry)",
+  "license": "Public domain",
+  "maxzoom": 5,
+  "tileSize": 512,
+  "tiles": 1365,
+  "source": "world.topo.bathy.200407.3x21600x10800.jpg"
+ },
+ "relief": {
+  "title": "Natural Earth II with shaded relief and water",
+  "license": "Public domain",
+  "maxzoom": 5,
+  "tileSize": 512,
+  "tiles": 1365,
+  "source": "NE2_HR_LC_SR_W.zip"
+ }
+}
