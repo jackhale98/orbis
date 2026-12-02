@@ -7,7 +7,7 @@ Web-Mercator image per year:
   data/hyde/pop_<year>.webp   (transparent where almost nobody lived)
   data/hyde/meta.json         {"years": [...], "bounds": [w, s, e, n]}
 """
-import io, json, math, os, re, sys, time, urllib.request, urllib.parse, zipfile
+import io, json, math, os, re, sys, time, urllib.request, urllib.parse, urllib.error, zipfile
 from html.parser import HTMLParser
 import numpy as np
 from PIL import Image
@@ -15,8 +15,9 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'hyde')
 CACHE = os.path.join(ROOT, 'build', 'cache', 'hyde')
-ROOTS = ['https://public.yoda.uu.nl/geo/UU01/AEZZIT/', 'https://public.yoda.uu.nl/geo/UU01/67UHB4/',
-         'https://public.yoda.uu.nl/geo/UU01/94FNH0/']
+# landing pages of the HYDE 3.3 publications; their "View contents" links lead to the files
+ROOTS = ['https://public.yoda.uu.nl/geo/UU01/AEZZIT.html', 'https://public.yoda.uu.nl/geo/UU01/67UHB4.html',
+         'https://public.yoda.uu.nl/geo/UU01/94FNH0.html']
 UA = 'OrbisAtlasBuilder/1.0 (+https://github.com/jackhale98/orbis)'
 YEARS = [-3000, -2000, -1000, 0] + list(range(100, 1800, 100)) + [1750, 1800, 1850, 1900, 1950, 2000, 2020]
 YEARS = sorted(set(YEARS))
@@ -36,6 +37,11 @@ def get(url, binary=False):
             with urllib.request.urlopen(req, timeout=600) as r:
                 b = r.read()
                 return b if binary else b.decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            log('  fetch failed', url, e)
+            if e.code in (403, 404, 410):
+                return None
+            time.sleep(5 * (k + 1))
         except Exception as e:
             log('  fetch failed', url, e)
             time.sleep(5 * (k + 1))
@@ -56,6 +62,8 @@ def crawl():
     """Breadth-first walk of the public listing; returns {year: zip url} for population zips."""
     found = {}
     for root in ROOTS:
+        ds = root.rsplit('/', 1)[-1].split('.')[0]          # e.g. AEZZIT
+        scope = root.rsplit('/', 1)[0] + '/'
         queue, seen = [(root, 0)], set()
         while queue:
             url, d = queue.pop(0)
@@ -65,15 +73,15 @@ def crawl():
             html = get(url)
             if html is None:
                 continue
-            if d == 0:
-                log('listing', url, '->', len(html), 'chars;', re.sub(r'\s+', ' ', html[:400]))
+            p = Links(); p.feed(html)
+            if d <= 1:
+                log('listing', url, '->', len(html), 'chars;', len(p.links), 'links:', p.links[:60])
             if 'anubis' in html.lower() and 'href' not in html.lower():
                 log('  blocked by bot protection at', url)
                 continue
-            p = Links(); p.feed(html)
             for h in p.links:
-                full = urllib.parse.urljoin(url, h)
-                if not full.startswith(root) or full == url or '?' in h or h.startswith('#'):
+                full = urllib.parse.urljoin(url, h).split('#')[0]
+                if not full.startswith(scope) or ds not in full or full == url or h.startswith('#'):
                     continue
                 low = full.lower()
                 m = re.search(r'/(\d+)(ad|bc)_pop\.zip$', low)
@@ -83,7 +91,8 @@ def crawl():
                     rank = 0 if 'base' in low else 2 if ('lower' in low or 'upper' in low) else 1
                     if y not in found or rank < found[y][0]:
                         found[y] = (rank, full)
-                elif full.endswith('/') and not any(x in low for x in ('lower', 'upper', 'anthromes', 'netcdf')):
+                elif (full.endswith('/') or '?' in full or full.endswith('.html')) and not low.endswith(('.zip', '.nc', '.pdf', '.txt', '.asc')) \
+                        and not any(x in low for x in ('lower', 'upper', 'anthromes', 'netcdf')):
                     queue.append((full, d + 1))
         if found:
             log(len(found), 'population zips under', root)
