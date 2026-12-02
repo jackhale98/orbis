@@ -165,7 +165,7 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
     // People who saved Orbis for offline use get missing files (after an update) topped up quietly.
     const c = navigator.connection, slow = c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''));
     const off = offPrefs();
-    if (off && !slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'warm', imagery: off.imagery })), 20000);
+    if (off && !slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'warm', imagery: off.imagery, summaries: off.summaries })), 20000);
   }
 })();
 
@@ -843,8 +843,26 @@ function polityWars(sel, y) {
 
 /* ---------------- sheet ---------------- */
 const wikiCache = new Map();
+// Saved summaries (for offline reading): shards of {qid: [title, description, extract, thumbnail]}
+const SUM_SHARDS = 64, sumShards = new Map(), packed = new Map();
+const sumOn = () => !!offPrefs()?.summaries || !navigator.onLine;
+function sumLookup(q) {
+  if (!q || !/^Q\d+$/.test(q)) return Promise.resolve(null);
+  const k = +q.slice(1) % SUM_SHARDS;
+  if (!sumShards.has(k)) {
+    if (sumShards.size >= 12) sumShards.delete(sumShards.keys().next().value); // keep memory small
+    sumShards.set(k, fetchJSON(`summaries/s${String(k).padStart(2, '0')}.json`).catch(() => null));
+  }
+  return sumShards.get(k).then((s) => {
+    const e = s?.[q];
+    if (e) packed.set(e[0], { title: e[0], description: e[1], extract: e[2], thumbnail: e[3] ? { source: e[3] } : null,
+      content_urls: { mobile: { page: 'https://en.m.wikipedia.org/wiki/' + encodeURIComponent(e[0].replace(/ /g, '_')) } } });
+    return e ? e[0] : null;
+  });
+}
 async function wiki(title) {
   if (!title) return null;
+  if (packed.has(title)) return packed.get(title);
   if (wikiCache.has(title)) return wikiCache.get(title);
   const p = fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')))
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -855,23 +873,25 @@ const titleCache = new Map();
 function wikiTitle({ q, name, hint }) {
   const key = q || name + '|' + (hint || '');
   if (titleCache.has(key)) return titleCache.get(key);
-  const byQ = q ? fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${q}&props=sitelinks&sitefilter=enwiki&format=json&origin=*`)
-    .then((r) => r.json()).then((d) => d.entities?.[q]?.sitelinks?.enwiki?.title || null).catch(() => null) : Promise.resolve(null);
+  const saved = q && sumOn() ? sumLookup(q) : Promise.resolve(null);
+  const byQ = q ? saved.then((t) => t || fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${q}&props=sitelinks&sitefilter=enwiki&format=json&origin=*`)
+    .then((r) => r.json()).then((d) => d.entities?.[q]?.sitelinks?.enwiki?.title || null).catch(() => null)) : Promise.resolve(null);
   const p = byQ.then((t) => t || fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(name + (hint ? ' ' + hint : ''))}&srlimit=1&format=json&origin=*`)
     .then((r) => r.json()).then((d) => d.query?.search?.[0]?.title || name).catch(() => name));
   titleCache.set(key, p); return p;
 }
-function wikiBlock(title) {
+function wikiBlock(title, q) {
   const id = 'w' + Math.random().toString(36).slice(2);
   let resolved = '';
-  Promise.resolve(title).then((t) => { resolved = t || ''; return wiki(t); }).then((d) => {
+  // a saved summary (looked up by Wikidata id) comes first when offline reading is on
+  (q && sumOn() ? sumLookup(q) : Promise.resolve(null)).then((t) => t || title).then((t) => { resolved = t || ''; return wiki(t); }).then((d) => {
     const el = document.getElementById(id); if (!el) return;
     if (!d || !d.extract) {
-      el.innerHTML = !navigator.onLine ? '<div class="empty">Offline — summary unavailable.</div>'
+      el.innerHTML = !navigator.onLine ? `<div class="empty">Offline — ${offPrefs()?.summaries ? 'no saved summary for this one.' : 'save Wikipedia summaries under ⓘ to read them without a connection.'}</div>`
         : resolved ? `<a class="wlink" href="https://en.m.wikipedia.org/w/index.php?search=${encodeURIComponent(resolved)}" target="_blank" rel="noopener">Search Wikipedia for “${esc(resolved)}” ›</a>` : '';
       return;
     }
-    el.innerHTML = `<div class="wiki">${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="" loading="lazy">` : ''}<p>${esc(d.extract)}</p></div>
+    el.innerHTML = `<div class="wiki">${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<p>${esc(d.extract)}</p></div>
       <a class="wlink" href="${esc(d.content_urls?.mobile?.page || d.content_urls?.desktop?.page || '#')}" target="_blank" rel="noopener">Read on Wikipedia ›</a>`;
   });
   return `<div id="${id}"><div class="empty">Loading summary…</div></div>`;
@@ -1096,7 +1116,7 @@ function renderSel(update) {
     h += PS.top;
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
     const wkey = nm[1] || 'n:' + nm[0];
-    h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt)}</div>`;
+    h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt, nm[2])}</div>`;
     const mem = realmMembers(sel.n, y);
     if (mem.length) h += `<div class="sec">Realm in ${esc(yStr(y))} (${mem.length + 1} territories)</div><div class="chips">${mem.slice(0, 24).map((m) => `<button class="chip" data-act="name:${m}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === m)?.[4] || 0]}"></i>${esc(P.names[m][0])}</button>`).join('')}${mem.length > 24 ? `<span class="chip ghost">+${mem.length - 24}</span>` : ''}</div>`;
     const wars = polityWars(sel, y);
@@ -1152,7 +1172,7 @@ function renderSel(update) {
     h += `<div class="kicker"><span class="dot war"></span>War, ${ylinks(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
     h += `<div class="sheet-sub">${y < W[2] ? `Starts in ${W[2] - y} years` : y > W[3] ? `Ended ${y - W[3]} years ago` : `Year ${y - W[2] + 1} of ${W[3] - W[2] + 1}`}</div>`;
     h += `<div class="sec">Participants</div>${actorChips(W[7], yy, COL.war, 30) || '<div class="empty">Not recorded</div>'}`;
-    if (!W.unnamed) h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
+    if (!W.unnamed) h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1], W[0])}</div>`;
     const bs = (warBattles.get(sel.id) || []).slice().sort((a, b) => E.battles[a][2] - E.battles[b][2]);
     h += `<div class="sec">Battles${bs.length ? ` (${bs.length})` : ''}</div>`;
     bs.sort((a, b) => E.battles[a][2] - E.battles[b][2] || (E.battles[a][8] || 0) - (E.battles[b][8] || 0));
@@ -1163,12 +1183,12 @@ function renderSel(update) {
     h += `<div class="kicker"><span class="dot battle"></span>Battle, ${B[8] ? MONTHS[B[8] - 1] + ' ' : ''}${ylink(B[2])}</div><div class="sheet-title">${esc(B[1])}</div>`;
     if (B[5] >= 0) h += `<div class="sheet-sub">Part of <a href="#" data-act="war:${B[5]}">${esc(E.wars[B[5]][1])}</a></div>`;
     if (B[7].length) h += actorChips(B[7], B[2], COL.battle, 20);
-    h += `<div data-wiki="${esc(B[1])}">${wikiBlock(B[1])}</div>`;
+    h += `<div data-wiki="${esc(B[1])}">${wikiBlock(B[1], B[0])}</div>`;
   } else if (sel.type === 'treaty') {
     const T = E.treaties[sel.id];
     h += `<div class="kicker"><span class="dot treaty"></span>Treaty, ${ylink(T[2])}</div><div class="sheet-title">${esc(T[1])}</div>`;
     h += `<div class="sec">Parties</div>${actorChips(T[6], T[2], COL.treaty, 30)}`;
-    h += `<div data-wiki="${esc(T[1])}">${wikiBlock(T[1])}</div>`;
+    h += `<div data-wiki="${esc(T[1])}">${wikiBlock(T[1], T[0])}</div>`;
   } else if (sel.type === 'rel') {
     const r = P.rows[sel.id];
     h += `<div class="kicker"><span class="dot ally"></span>Alliance or union, ${ylinks(r[1], r[2])}</div><div class="sheet-title">${esc(P.names[r[0]][0])}</div>`;
@@ -1177,7 +1197,7 @@ function renderSel(update) {
     const ev = E.events[sel.id], [kname, kcol] = EV_KIND[ev[8]] || EV_KIND.event;
     h += `<div class="kicker"><span class="dot" style="background:${kcol}"></span>${kname}, ${ylinks(ev[2], ev[3])}</div><div class="sheet-title">${esc(ev[1])}</div>`;
     if (ev[7].length) h += `<div class="sec">Involved</div>` + actorChips(ev[7], ev[2], kcol);
-    h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1])}</div>`;
+    h += `<div data-wiki="${esc(ev[1])}">${keepWiki && keepWiki.dataset.wiki === ev[1] ? keepWiki.innerHTML : wikiBlock(ev[1], ev[0])}</div>`;
   } else if (sel.type === 'year') {
     h += yearPanel(y);
   } else if (sel.type === 'actor') {
@@ -2099,24 +2119,32 @@ async function renderOffline() {
     <label class="off-opt"><input type="checkbox" checked disabled> The atlas: every era’s borders, wars, rulers, places and roads <span>6 MB</span></label>
     <label class="off-opt"><input type="checkbox" data-img="sat"${img.has('sat') ? ' checked' : ''}> Satellite map <span>14 MB</span></label>
     <label class="off-opt"><input type="checkbox" data-img="relief"${img.has('relief') ? ' checked' : ''}> Relief map <span>16 MB</span></label>
+    <label class="off-opt" id="off-sum-row" hidden><input type="checkbox" data-sum${p?.summaries ? ' checked' : ''}> Wikipedia summaries for every state, war, battle, ruler and capital <span id="off-sum-size"></span></label>
     <div class="off-bar" hidden><i></i></div>
     <div class="acts left"><button id="off-save" class="pri">${p ? 'Update offline copy' : 'Save for offline use'}</button>${p ? '<button id="off-remove">Remove</button>' : ''}</div>
-    <p class="muted small">Wikipedia articles need a connection; ones you’ve opened stay readable. ${/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone, save from the Home Screen app: it keeps its own storage, separate from Safari.' : ''}</p>`;
+    <p class="muted small">Without the summaries, Wikipedia needs a connection; ones you’ve opened stay readable. ${/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone, save from the Home Screen app: it keeps its own storage, separate from Safari.' : ''}</p>`;
   const st = $('#off-status'), btn = $('#off-save'), bar = el.querySelector('.off-bar'), fill = bar.querySelector('i');
   if (!('serviceWorker' in navigator) || !('caches' in window)) { st.textContent = 'This browser can’t keep websites offline.'; btn.disabled = true; return; }
+  fetchJSON('summaries/meta.json').then((m) => {
+    if (!m?.count) return;
+    $('#off-sum-row').hidden = false;
+    $('#off-sum-size').textContent = fmtBytes(m.bytes * 0.4);   // sent compressed
+    $('#off-sum-row').title = `${m.count.toLocaleString()} summaries`;
+  }).catch(() => {});
   const status = await swAsk({ type: 'status' });
   let used = ''; try { const e = await navigator.storage?.estimate?.(); if (e?.usage) used = ` · ${fmtBytes(e.usage)} on this device`; } catch {}
   if (!status) st.textContent = 'Offline storage is getting ready. Reload the page if this doesn’t change.';
-  else if (status.core === 0) st.innerHTML = `<b>Saved for offline use</b>${p?.at ? ` on ${esc(new Date(p.at).toLocaleDateString())}` : ''}${status.sat === 0 ? ', with the satellite map' : ''}${status.relief === 0 ? (status.sat === 0 ? ' and' : ', with') + ' the relief map' : ''}${used}.`;
+  else if (status.core === 0) st.innerHTML = `<b>Saved for offline use</b>${p?.at ? ` on ${esc(new Date(p.at).toLocaleDateString())}` : ''}${status.sat === 0 ? ', with the satellite map' : ''}${status.relief === 0 ? (status.sat === 0 ? ' and' : ', with') + ' the relief map' : ''}${p?.summaries && status.summaries === 0 ? ', and Wikipedia summaries' : ''}${used}.`;
   else st.textContent = p ? `Some files are missing (the site was updated). Update to save them${used}.` : `Not saved yet${used}.`;
   btn.onclick = async () => {
     const imagery = [...el.querySelectorAll('[data-img]:checked')].map((x) => x.dataset.img);
+    const summaries = !!el.querySelector('[data-sum]:checked');
     btn.disabled = true; bar.hidden = false; fill.style.width = '2%'; st.textContent = 'Saving…';
     try { await navigator.storage?.persist?.(); } catch {}
-    const r = await swAsk({ type: 'warm', imagery }, (d) => { fill.style.width = `${Math.max(2, (d.done / d.total) * 100)}%`; st.textContent = `Saving… ${d.done} of ${d.total} files`; });
+    const r = await swAsk({ type: 'warm', imagery, summaries }, (d) => { fill.style.width = `${Math.max(2, (d.done / d.total) * 100)}%`; st.textContent = `Saving… ${d.done} of ${d.total} files`; });
     btn.disabled = false; bar.hidden = true;
     if (!r) { st.textContent = 'Offline storage isn’t ready yet. Reload the page and try again.'; return; }
-    localStorage.setItem(OFF_KEY, JSON.stringify({ at: Date.now(), imagery }));
+    localStorage.setItem(OFF_KEY, JSON.stringify({ at: Date.now(), imagery, summaries }));
     if (r.failed) { st.textContent = `${r.total - r.failed} of ${r.total} files saved. Try again on a better connection for the rest.`; return; }
     toast('Orbis is saved for offline use');
     renderOffline();
@@ -2125,6 +2153,7 @@ async function renderOffline() {
   if (rm) rm.onclick = async () => {
     localStorage.removeItem(OFF_KEY);
     await caches.delete('orbis-tiles');
+    const d = await caches.open('orbis-data'); for (const k of await d.keys()) if (k.url.includes('/summaries/')) await d.delete(k);
     st.textContent = 'Removed. The parts you use will still load faster next time.';
     renderOffline();
   };

@@ -37,9 +37,19 @@ self.addEventListener('activate', (e) => {
 // caches, reporting progress on the message port; 'status' reports what is already saved.
 const IMAGERY = ['sat', 'relief'];
 const tileUrls = (k) => { const out = ['tiles/meta.json']; for (let z = 0; z <= 5; z++) for (let x = 0; x < 2 ** z; x++) for (let y = 0; y < 2 ** z; y++) out.push(`tiles/${k}/${z}/${x}/${y}.webp`); return out; };
-async function plan(imagery) {
+async function summaryUrls() {
+  try {
+    const r = await fetch('summaries/meta.json', { cache: 'no-cache' });
+    if (!r.ok) return [];
+    const m = await r.clone().json();
+    (await caches.open(DATA_CACHE)).put('summaries/meta.json', r);
+    return [...Array(m.shards || 64).keys()].map((i) => `summaries/s${String(i).padStart(2, '0')}.json`);
+  } catch { return []; }
+}
+async function plan(imagery, summaries) {
   const s = await caches.open(VERSION), d = await caches.open(DATA_CACHE), t = await caches.open('orbis-tiles');
   return SHELL.map((u) => [s, u]).concat(DATA.map((u) => [d, u]))
+    .concat(summaries ? (await summaryUrls()).map((u) => [d, u]) : [])
     .concat((imagery || []).filter((k) => IMAGERY.includes(k)).flatMap((k) => tileUrls(k).map((u) => [u.endsWith('.json') ? d : t, u])));
 }
 async function missing(list) {
@@ -55,6 +65,7 @@ self.addEventListener('message', (e) => {
     e.waitUntil((async () => {
       const res = {};
       res.core = await missing(await plan([])).then((m) => m.length);
+ res.summaries = (await missing([...Array(64).keys()].map((i) => [{ match: (x, o) => caches.match(x, o) }, `summaries/s${String(i).padStart(2, '0')}.json`]))).length;
       for (const k of IMAGERY) res[k] = (await missing(tileUrls(k).map((u) => [null, u]).map(([, u]) => [{ match: (x, o) => caches.match(x, o) }, u]))).length;
       port && port.postMessage(res);
     })());
@@ -62,7 +73,7 @@ self.addEventListener('message', (e) => {
   }
   if (msg.type !== 'warm') return;
   warming ||= (async () => {
-    const todo = await missing(await plan(msg.imagery));
+    const todo = await missing(await plan(msg.imagery, msg.summaries));
     const total = todo.length; let done = 0, failed = 0, i = 0;
     const worker = async () => {
       while (i < todo.length) {
@@ -93,7 +104,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open('orbis-tiles').then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;
   }
-  const isData = url.pathname.includes('/data/') || url.pathname.includes('/fonts/') || url.pathname.endsWith('/meta.json');
+  const isData = url.pathname.includes('/data/') || url.pathname.includes('/summaries/') || url.pathname.includes('/fonts/') || url.pathname.endsWith('/meta.json');
   if (isData) {
     e.respondWith(caches.open(DATA_CACHE).then(async (c) => {
       const hit = await c.match(e.request, { ignoreSearch: true });
