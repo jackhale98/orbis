@@ -447,7 +447,7 @@ function saveSoon() {
   saveT = setTimeout(() => {
     store.set('year', S.year);
     const c = map.getCenter(); store.set('center', [+c.lng.toFixed(2), +c.lat.toFixed(2)]); store.set('zoom', +map.getZoom().toFixed(2));
-    history.replaceState(null, '', '#y=' + S.year);
+    history.replaceState(history.state, '', '#y=' + S.year);
   }, 400);
 }
 map.on('moveend', saveSoon);
@@ -788,6 +788,8 @@ function wikiBlock(title) {
 
 function openSheet(html) {
   $('#sheet-body').innerHTML = html;
+  // Android back (and browser back) closes the sheet instead of leaving the app
+  if ($('#sheet').hidden && !history.state?.sheet) history.pushState({ sheet: 1 }, '', location.hash);
   $('#sheet').hidden = false;
   setPeek(false, true);
   $('#sheet').scrollTop = 0;
@@ -801,34 +803,53 @@ function setPeek(on, quiet) {
   if (!quiet) padMap();
 }
 $('#sheet-peek').onclick = () => setPeek(!$('#sheet').classList.contains('peek'));
+// Native-style bottom sheet: it follows your finger. Swipe down (from anywhere while its
+// content is scrolled to the top) to collapse it, further or faster to close it; swipe a
+// collapsed sheet up to expand it, down to close it.
 (() => {
-  // Drag the handle/title down to collapse, up to expand; tap a collapsed sheet to expand.
-  const sh = $('#sheet'); let y0 = null, dy = 0, moved = false;
-  sh.addEventListener('pointerdown', (e) => {
-    const zone = e.target.closest('.grab, .kicker, .sheet-title, .sheet-sub') || (sh.classList.contains('peek') && !e.target.closest('button,a'));
-    if (!zone) return;
-    y0 = e.clientY; dy = 0; moved = false; sh.setPointerCapture(e.pointerId);
-  });
-  sh.addEventListener('pointermove', (e) => {
+  const sh = $('#sheet');
+  let y0 = null, t0 = 0, dy = 0, dragging = false, lastY = 0, lastT = 0, vel = 0;
+  const begin = (y) => { y0 = y; t0 = lastT = performance.now(); lastY = y; dy = 0; vel = 0; dragging = false; };
+  const move = (y, e) => {
     if (y0 == null) return;
-    dy = e.clientY - y0; if (Math.abs(dy) > 6) moved = true;
-    if (moved) sh.style.transform = `translateY(${Math.max(sh.classList.contains('peek') ? -40 : 0, dy)}px)`;
-  });
-  const end = () => {
-    if (y0 == null) return;
-    sh.style.transform = '';
+    const now = performance.now();
+    dy = y - y0; vel = (y - lastY) / Math.max(1, now - lastT); lastY = y; lastT = now;
     const peek = sh.classList.contains('peek');
-    if (!moved && peek) setPeek(false);
-    else if (moved && dy > 45 && !peek) setPeek(true);
-    else if (moved && dy < -25 && peek) setPeek(false);
-    y0 = null;
+    // only take over when pulling down at the top of the content, or anywhere on a collapsed sheet
+    if (!dragging && Math.abs(dy) > 8 && (peek || (dy > 0 && sh.scrollTop <= 0))) dragging = true;
+    if (dragging) {
+      e?.cancelable && e.preventDefault();
+      sh.style.transition = 'none';
+      sh.style.transform = `translateY(${Math.max(peek ? -60 : -12, dy * (dy < 0 ? 0.4 : 1))}px)`;
+    }
   };
-  sh.addEventListener('pointerup', end); sh.addEventListener('pointercancel', end);
+  const finish = () => {
+    if (y0 == null) return;
+    const peek = sh.classList.contains('peek'), wasDrag = dragging;
+    y0 = null; dragging = false;
+    sh.style.transition = ''; sh.style.transform = '';
+    if (!wasDrag) return;
+    const fast = vel > 0.6, h = sh.offsetHeight;
+    if (peek) { if (dy > 28 || fast) closeSheet(); else if (dy < -24 || vel < -0.4) setPeek(false); return; }
+    if (dy > Math.max(160, h * 0.55) || (fast && dy > 60)) closeSheet();
+    else if (dy > 50 || (fast && dy > 20)) setPeek(true);
+  };
+  sh.addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientY); }, { passive: true });
+  sh.addEventListener('touchmove', (e) => move(e.touches[0].clientY, e), { passive: false });
+  sh.addEventListener('touchend', finish); sh.addEventListener('touchcancel', finish);
+  // mouse: drag by the handle/title
+  sh.addEventListener('mousedown', (e) => { if (e.target.closest('.grab, .kicker, .sheet-title')) { begin(e.clientY); e.preventDefault(); } });
+  addEventListener('mousemove', (e) => y0 != null && move(e.clientY));
+  addEventListener('mouseup', finish);
+  // a tap on a collapsed sheet expands it
+  sh.addEventListener('click', (e) => { if (sh.classList.contains('peek') && !e.target.closest('button, a')) setPeek(false); });
 })();
 // Keep the globe centred in the space above the timeline and sheet.
 const sheetPad = () => ({ bottom: $('#sheet').hidden ? 0 : $('#sheet').classList.contains('peek') ? $('#sheet').offsetHeight * 0.6 : Math.min($('#sheet').offsetHeight, innerHeight * 0.48) * 0.85, top: 0, left: 0, right: 0 });
 function padMap() { map.easeTo({ padding: sheetPad(), duration: 300 }); }
-function closeSheet() {
+addEventListener('popstate', () => { if (!$('#sheet').hidden) closeSheet(true); });
+function closeSheet(fromHistory) {
+  if (!fromHistory && history.state?.sheet) { history.back(); return; } // popstate will close it
   $('#sheet').hidden = true;
   S.stack = [];
   $('#btn-year').classList.remove('on');
@@ -838,7 +859,7 @@ function closeSheet() {
   setEventVisibility();
   refreshInteractions();
 }
-$('#sheet-close').onclick = closeSheet;
+$('#sheet-close').onclick = () => closeSheet();
 
 let sheetT = null;
 function refreshSheetSoon() { clearTimeout(sheetT); sheetT = setTimeout(() => S.sel && renderSel(true), S.dragging || S.playing ? 250 : 0); }

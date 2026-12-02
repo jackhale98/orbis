@@ -226,3 +226,15 @@ body.moving #timeline, body.moving #sheet, body.moving .pop { backdrop-filter: n
 .spark { width: 100%; height: 64px; display: block; margin: 6px 0 0; }
 .spark-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
 .dot.place { background: #ffd98a; }
+
+/* ---- feel like an app, not a web page ---- */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, .wiki p { -webkit-user-select: text; user-select: text; }
+#sheet { transition: transform .28s cubic-bezier(.2, .9, .3, 1.15), max-height .26s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+#sheet[hidden] { display: none; }
+#search:not([hidden]) { animation: slideup .26s cubic-bezier(.2, .8, .2, 1); }
+#yearbox:not([hidden]) .card, #about:not([hidden]) .card { animation: pop .22s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes slideup { from { transform: translateY(40px); opacity: 0; } }
+@keyframes pop { from { transform: scale(.94); opacity: 0; } }
+.item, .chip, .fchip, .fab, .step, .play, .speed, #monthrail button { transition: transform .08s, background .12s; }
+.item:active, .chip:active, .fchip:active, .speed:active, .play:active { transform: scale(.97); }
