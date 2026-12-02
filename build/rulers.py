@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# (re-run trigger)
 """Rulers, capitals and recorded predecessor/successor states for mapped polities, from Wikidata (CC0).
 
 Runs in GitHub Actions (needs open internet). Reads data/polities.json (for the Wikidata
