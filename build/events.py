@@ -307,6 +307,34 @@ def fetch_actors(wp, bp, tp, actors, ep=None):
             actors_ids |= s
     print('actors…', len(actors_ids), flush=True)
     ids = sorted(x for x in actors_ids if re.match(r'^Q\d+$', x))
+    # Armies, navies, air forces and other military branches/units fight *for* a country:
+    # fold them into that country (P17), so a war shows "Russia" rather than "Russian Navy".
+    MIL_RE = re.compile(r'\b(armed forces|army|navy|naval|air force|aerospace|ground forces|marines?|guard|corps|regiment|division|'
+                        r'brigade|battalion|fleet|squadron|legion|militia|rocket forces|special forces|troops|military|forces)\b', re.I)
+    MIL_K = 'wd:Q176799 wd:Q772547'
+
+    def fold_batch(vals):
+        q = f'''SELECT ?x ?c ?lab ?mil WHERE {{ VALUES ?x {{ {vals} }} ?x wdt:P17 ?c .
+          FILTER NOT EXISTS {{ ?x wdt:P36 ?cap }}
+          OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+          OPTIONAL {{ VALUES ?k {{ {MIL_K} }} ?x wdt:P31/wdt:P279* ?k . BIND(1 AS ?mil) }} }}'''
+        try:
+            return sparql(q, tries=2)
+        except SystemExit:
+            return []
+    fq = [' '.join('wd:' + x for x in ids[i:i + 100]) for i in range(0, len(ids), 100)]
+    fold = {}
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for res in ex.map(fold_batch, fq):
+            for b in res:
+                x, c = qid(b['x']['value']), qid(b['c']['value'])
+                if x != c and (val(b, 'mil') or MIL_RE.search(val(b, 'lab') or '')):
+                    fold[x] = c
+    for m in (wp, bp, tp, ep or {}):
+        for k in m:
+            m[k] = {fold.get(p, p) for p in m[k]}
+    ids = sorted(set(ids) - set(fold) | set(fold.values()))
+    log(f'  folded {len(fold)} military units/branches into their countries')
     qs = []
     for i in range(0, len(ids), 400):
         chunk = ' '.join('wd:' + x for x in ids[i:i + 400])

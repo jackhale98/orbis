@@ -89,6 +89,7 @@ const map = new maplibregl.Map({
   minZoom: 0.6,
   maxZoom: 7.5,
   pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  maxTileCacheSize: 120, // bounded tile cache (imagery especially)
   fadeDuration: 0,
   dragRotate: false,
   pitchWithRotate: false,
@@ -267,6 +268,23 @@ function syncOn(ci, y) {
   onSets[ci] = next;
 }
 
+// Memory budget: keep the current era, its neighbours and at most one other recently used
+// era. Anything further away is unloaded and comes back from the offline cache when needed.
+const blobUrls = {}, chunkUsed = {};
+const MAX_LOADED = 4;
+function unloadChunk(c) {
+  for (const l of kindLayers(c)) if (map.getLayer(l.id)) map.removeLayer(l.id);
+  for (const id of [`b${c}`, `l${c}`]) if (map.getSource(id)) map.removeSource(id);
+  if (blobUrls[c]) { URL.revokeObjectURL(blobUrls[c]); delete blobUrls[c]; }
+  delete chunkReady[c]; delete onSets[c]; delete labelYear[c];
+  S.hl = S.hl.filter((h) => h.src !== `b${c}`);
+}
+function evictChunks(cur) {
+  const loaded = Object.keys(chunkReady).map(Number).filter((c) => chunkReady[c]?.done);
+  const far = loaded.filter((c) => Math.abs(c - cur) > 1).sort((a, b) => (chunkUsed[a] || 0) - (chunkUsed[b] || 0));
+  let n = loaded.length;
+  while (n > MAX_LOADED && far.length) { unloadChunk(far.shift()); n--; }
+}
 function loadChunk(ci) {
   if (!P || ci < 0 || ci >= P.chunks.length - 1) return Promise.resolve();
   if (chunkReady[ci]) return chunkReady[ci];
@@ -281,7 +299,10 @@ function loadChunk(ci) {
         properties: { i, f: r[1], t: r[2], k: r[3], a: r[7], m: r[8] >= 0, nm: P.names[r[0]][0] } });
     }
     const vis = 'none', y = S.year;
-    map.addSource(`b${ci}`, { type: 'geojson', data: gj, promoteId: 'i', tolerance: 0.4 });
+    // Hand the shapes to the map's worker as a blob URL, so this page doesn't also keep its
+    // own copy in memory (iOS reloads pages that use too much).
+    blobUrls[ci] = URL.createObjectURL(new Blob([JSON.stringify(gj)], { type: 'application/json' }));
+    map.addSource(`b${ci}`, { type: 'geojson', data: blobUrls[ci], promoteId: 'i', tolerance: 0.4 });
     map.addSource(`l${ci}`, { type: 'geojson', data: labels });
     const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, l.label ? ['all', yf(y), l.kind] : l.kind]));
     const hlOn = ['all', ON, HL];
@@ -318,7 +339,9 @@ function loadChunk(ci) {
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
     chunkReady[ci].done = true;
+    chunkUsed[ci] = chunkUsed[ci] || performance.now() - 1e6;
     if (S.chunk >= 0 && Math.abs(ci - S.chunk) <= 1) showChunks(S.chunk);
+    if (S.chunk >= 0) evictChunks(S.chunk);
   })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
 }
 
@@ -422,6 +445,8 @@ function applyYear(force) {
     setChunkFilters(ci, y);
     S.chunk = ci;
     showChunks(ci);
+    chunkUsed[ci] = performance.now();
+    evictChunks(ci);
     idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
     applyHighlight();
     if (S.sel) refreshSheetSoon();
