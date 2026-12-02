@@ -160,16 +160,29 @@ function addBase([land, lakes, rivers]) {
 /* ---------------- border chunks ---------------- */
 const yf = (y) => ['all', ['<=', ['get', 'f'], y], ['>=', ['get', 't'], y]];
 const pal = ['to-color', ['at', ['get', 'c'], ['literal', PALETTE]]];
+// Geometry layers never change filter: the year is applied with feature-state ("on"), which
+// updates on the very next frame without re-tiling. Only label layers are re-filtered by year.
 const kindLayers = (ci) => [
   { id: `fill${ci}`, kind: ['==', ['get', 'k'], 0] },
   { id: `edge${ci}`, kind: ['==', ['get', 'k'], 0] },
   { id: `emp${ci}`, kind: ['==', ['get', 'k'], 1] },
   { id: `rel${ci}`, kind: ['==', ['get', 'k'], 2] },
   { id: `hl${ci}`, kind: ['!=', ['get', 'k'], 2] },
-  { id: `lbe${ci}`, kind: ['==', ['get', 'k'], 1] },
-  { id: `lbu${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['!', ['get', 'm']]] },
-  { id: `lbm${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['get', 'm']] },
+  { id: `lbe${ci}`, kind: ['==', ['get', 'k'], 1], label: true },
+  { id: `lbu${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['!', ['get', 'm']]], label: true },
+  { id: `lbm${ci}`, kind: ['all', ['==', ['get', 'k'], 0], ['get', 'm']], label: true },
 ];
+const ON = ['boolean', ['feature-state', 'on'], false];
+const HL = ['boolean', ['feature-state', 'hl'], false];
+const fillOpacity = (dim) => ['case', ON, ['case', HL, 0.95, dim], 0];
+const onSets = {}; // chunk -> Set of feature ids currently switched on
+function syncOn(ci, y) {
+  const src = `b${ci}`, prev = onSets[ci] || new Set(), next = new Set();
+  for (const i of chunkRows[ci]) { const r = P.rows[i]; if (r[1] <= y && r[2] >= y) next.add(i); }
+  for (const i of prev) if (!next.has(i)) map.setFeatureState({ source: src, id: i }, { on: false });
+  for (const i of next) if (!prev.has(i)) map.setFeatureState({ source: src, id: i }, { on: true });
+  onSets[ci] = next;
+}
 
 function loadChunk(ci) {
   if (!P || ci < 0 || ci >= P.chunks.length - 1) return Promise.resolve();
@@ -187,16 +200,16 @@ function loadChunk(ci) {
     const vis = 'none', y = S.year;
     map.addSource(`b${ci}`, { type: 'geojson', data: gj, promoteId: 'i', tolerance: 0.4 });
     map.addSource(`l${ci}`, { type: 'geojson', data: labels });
-    const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, ['all', yf(y), l.kind]]));
-    const hlOn = ['boolean', ['feature-state', 'hl'], false];
+    const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, l.label ? ['all', yf(y), l.kind] : l.kind]));
+    const hlOn = ['all', ON, HL];
     map.addLayer({ id: `fill${ci}`, type: 'fill', source: `b${ci}`, filter: L[`fill${ci}`], layout: { visibility: vis },
-      paint: { 'fill-color': pal, 'fill-opacity': ['case', hlOn, 0.95, S.sel ? 0.45 : 0.82] } }, 'z-fill');
+      paint: { 'fill-color': pal, 'fill-opacity': fillOpacity(S.sel ? 0.42 : 0.82), 'fill-antialias': false } }, 'z-fill');
     map.addLayer({ id: `edge${ci}`, type: 'line', source: `b${ci}`, filter: L[`edge${ci}`], layout: { visibility: vis },
-      paint: { 'line-color': '#0b1220', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
+      paint: { 'line-color': '#0b1220', 'line-opacity': ['case', ON, 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
     map.addLayer({ id: `emp${ci}`, type: 'line', source: `b${ci}`, filter: L[`emp${ci}`], layout: { visibility: S.layers.empires ? vis : 'none', 'line-join': 'round' },
-      paint: { 'line-color': '#f1f3f8', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 6, 2.2] } }, 'z-line');
+      paint: { 'line-color': '#f1f3f8', 'line-opacity': ['case', ON, 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 6, 2.2] } }, 'z-line');
     map.addLayer({ id: `rel${ci}`, type: 'line', source: `b${ci}`, filter: L[`rel${ci}`], layout: { visibility: S.layers.alliances ? vis : 'none', 'line-join': 'round' },
-      paint: { 'line-color': COL.ally, 'line-opacity': 0.85, 'line-dasharray': [2, 1.5], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 6, 2.4] } }, 'z-line');
+      paint: { 'line-color': COL.ally, 'line-opacity': ['case', ON, 0.85, 0], 'line-dasharray': [2, 1.5], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 6, 2.4] } }, 'z-line');
     map.addLayer({ id: `hl${ci}`, type: 'line', source: `b${ci}`, filter: L[`hl${ci}`], layout: { visibility: vis, 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.4, 6, 3], 'line-opacity': ['case', hlOn, 0.95, 0] } }, 'z-events');
     const lblSize = (base, k) => ['interpolate', ['linear'], ['zoom'],
@@ -214,6 +227,7 @@ function loadChunk(ci) {
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
     chunkReady[ci].done = true;
+    if (S.dim != null && S.dim !== 0.82) map.setPaintProperty(`fill${ci}`, 'fill-opacity', fillOpacity(S.dim));
   })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
 }
 
@@ -228,11 +242,18 @@ function chunkVisible(ci, on) {
 }
 
 function setChunkFilters(ci, y) {
-  for (const l of kindLayers(ci)) if (map.getLayer(l.id)) map.setFilter(l.id, ['all', yf(y), l.kind]);
+  syncOn(ci, y);
+  setLabelFilters(ci, y);
+}
+const labelYear = {};
+function setLabelFilters(ci, y) {
+  if (labelYear[ci] === y) return;
+  labelYear[ci] = y;
+  for (const l of kindLayers(ci)) if (l.label && map.getLayer(l.id)) map.setFilter(l.id, ['all', yf(y), l.kind]);
 }
 
 /* ---------------- year application (rAF-batched) ---------------- */
-let frameQueued = false, lastInteractions = 0, interTimer = null;
+let frameQueued = false, lastInteractions = 0, interTimer = null, lastLabels = 0, labelTimer = null;
 function setYear(y, opts = {}) {
   y = clampY(fixZero(Math.round(y), opts.dir || 1));
   if (y === S.year && !opts.force) return;
@@ -259,7 +280,11 @@ function applyYear(force) {
     idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
     applyHighlight();
   } else if (force || S.shownYear !== y) {
-    setChunkFilters(ci, y);
+    syncOn(ci, y);
+    clearTimeout(labelTimer);
+    const now = performance.now();
+    if (!(S.dragging || S.playing) || now - lastLabels > 120) { lastLabels = now; setLabelFilters(ci, y); }
+    else labelTimer = setTimeout(() => { lastLabels = performance.now(); setLabelFilters(S.chunk, S.year); }, 130);
   }
   S.shownYear = y;
   // Interaction lines are heavier: throttle while scrubbing, settle after.
@@ -487,8 +512,10 @@ function applyHighlight() {
   for (const id of want) map.setFeatureState({ source: src, id }, { hl: true });
   S.hl = [...want].map((id) => ({ src, id }));
   const dim = S.sel && want.size ? 0.42 : 0.82;
+  if (dim === S.dim && !S.dimDirty) return;
+  S.dim = dim;
   for (let c = 0; c < P.chunks.length - 1; c++) if (map.getLayer(`fill${c}`))
-    map.setPaintProperty(`fill${c}`, 'fill-opacity', ['case', ['boolean', ['feature-state', 'hl'], false], 0.95, dim]);
+    map.setPaintProperty(`fill${c}`, 'fill-opacity', fillOpacity(dim));
 }
 function polityRowsNow(n) {
   const y = S.year, out = [];
@@ -696,7 +723,7 @@ map.on('click', (e) => {
     return select({ type: 'war', id: pr.w });
   }
   const fl = [`fill${S.chunk}`].filter(has);
-  const pf = map.queryRenderedFeatures(p, { layers: fl });
+  const pf = map.queryRenderedFeatures(p, { layers: fl }).filter((f) => f.properties.f <= S.year && f.properties.t >= S.year);
   if (pf.length) {
     const i = pf[0].properties.i; const r = P.rows[i];
     // tapping a member territory: select it; tapping again selects its empire
@@ -708,7 +735,7 @@ map.on('click', (e) => {
 map.on('mousemove', (e) => {
   if (S.chunk < 0) return;
   const ls = ['battle', 'hub', 'war-line', 'treaty-pt', `fill${S.chunk}`].filter((id) => map.getLayer(id));
-  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ls }).length ? 'pointer' : '';
+  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ls }).some((f) => !f.properties.f || (f.properties.f <= S.year && f.properties.t >= S.year)) ? 'pointer' : '';
 });
 
 /* ---------------- timeline UI ---------------- */
