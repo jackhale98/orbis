@@ -18,12 +18,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch imagery tiles (if built)
+        run: |
+          if git ls-remote --exit-code origin tiles >/dev/null; then
+            git fetch --depth 1 origin tiles
+            mkdir -p _tiles && git --work-tree=_tiles checkout FETCH_HEAD -- .
+          fi
       - name: Stamp service worker cache version
         run: sed -i "s/const VERSION = 'orbis-v1'/const VERSION = 'orbis-${GITHUB_SHA::8}'/" sw.js
       - name: Assemble site
         run: |
           mkdir -p _site
           cp -r index.html app.js style.css sw.js manifest.webmanifest icons vendor fonts data _site/
+          if [ -d _tiles ]; then mkdir -p _site/tiles && cp -r _tiles/. _site/tiles/ && rm -rf _site/tiles/.git; fi
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

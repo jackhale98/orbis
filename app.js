@@ -46,7 +46,7 @@ const S = {
   year: 1500,
   chunk: -1,
   shownYear: null,
-  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, rivers: true, geo: true }, store.get('layers', {})),
+  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, rivers: true, geo: true, base: 'plain' }, store.get('layers', {})),
   sel: null,           // {type:'polity'|'war'|'battle'|'treaty'|'year', ...}
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
@@ -164,6 +164,7 @@ function addBase([land, lakes, rivers, geo]) {
   map.addLayer({ id: 'rivers', type: 'line', source: 'rivers', layout: { visibility: S.layers.rivers ? 'visible' : 'none' },
     paint: { 'line-color': '#4d86b8', 'line-opacity': 0.75, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1.4] } }, 'z-water');
   addGeography(geo);
+  if (imgMeta) setBaseStyle(S.layers.base);
 }
 
 /* ---------------- physical geography: ranges, deserts, basins, seas, peaks ---------------- */
@@ -202,7 +203,7 @@ function addGeography(geo) {
     layout: { visibility: v, 'text-field': ['get', 'name'], 'text-font': italic, 'text-size': 10.5, 'text-max-width': 6 }, paint: seaLbl }, 'z-geolabel');
 }
 function setGeoVisibility() {
-  for (const id of GEO_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', S.layers.geo && (id !== 'river-lbl' || S.layers.rivers) ? 'visible' : 'none');
+  for (const id of GEO_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', S.layers.geo && (id !== 'river-lbl' || S.layers.rivers) && !(id === 'geo-tint' && imageryOn()) ? 'visible' : 'none');
 }
 
 /* ---------------- border chunks ---------------- */
@@ -222,7 +223,14 @@ const kindLayers = (ci) => [
 ];
 const ON = ['boolean', ['feature-state', 'on'], false];
 const HL = ['boolean', ['feature-state', 'hl'], false];
-const fillOpacity = (dim) => ['case', ON, ['case', HL, 0.95, dim], 0];
+// Country fills are solid on the plain map and become tints over imagery.
+const imageryOn = () => S.layers.base !== 'plain' && !!imgMeta?.[S.layers.base];
+function fillOpacity(dimmed) {
+  const im = imageryOn();
+  const v = dimmed ? (im ? 0.12 : 0.42) : (im ? 0.34 : 0.82);
+  return ['case', ON, ['case', HL, im ? 0.62 : 0.95, v], 0];
+}
+let imgMeta = null;
 const onSets = {}; // chunk -> Set of feature ids currently switched on
 function syncOn(ci, y) {
   const src = `b${ci}`, prev = onSets[ci] || new Set(), next = new Set();
@@ -251,9 +259,9 @@ function loadChunk(ci) {
     const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, l.label ? ['all', yf(y), l.kind] : l.kind]));
     const hlOn = ['all', ON, HL];
     map.addLayer({ id: `fill${ci}`, type: 'fill', source: `b${ci}`, filter: L[`fill${ci}`], layout: { visibility: vis },
-      paint: { 'fill-color': pal, 'fill-opacity': fillOpacity(S.sel ? 0.42 : 0.82), 'fill-antialias': false } }, 'z-fill');
+      paint: { 'fill-color': pal, 'fill-opacity': fillOpacity(S.dimmed), 'fill-antialias': false } }, 'z-fill');
     map.addLayer({ id: `edge${ci}`, type: 'line', source: `b${ci}`, filter: L[`edge${ci}`], layout: { visibility: vis },
-      paint: { 'line-color': '#0b1220', 'line-opacity': ['case', ON, 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
+      paint: { 'line-color': imageryOn() ? '#f4f1e8' : '#0b1220', 'line-opacity': ['case', ON, imageryOn() ? 0.5 : 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1.2] } }, 'z-line');
     map.addLayer({ id: `emp${ci}`, type: 'line', source: `b${ci}`, filter: L[`emp${ci}`], layout: { visibility: S.layers.empires ? vis : 'none', 'line-join': 'round' },
       paint: { 'line-color': '#f1f3f8', 'line-opacity': ['case', ON, 0.55, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 6, 2.2] } }, 'z-line');
     map.addLayer({ id: `rel${ci}`, type: 'line', source: `b${ci}`, filter: L[`rel${ci}`], layout: { visibility: S.layers.alliances ? vis : 'none', 'line-join': 'round' },
@@ -275,9 +283,44 @@ function loadChunk(ci) {
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
     chunkReady[ci].done = true;
-    if (S.dim != null && S.dim !== 0.82) map.setPaintProperty(`fill${ci}`, 'fill-opacity', fillOpacity(S.dim));
   })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
 }
+
+function restyleFills() {
+  const im = imageryOn();
+  for (let c = 0; c < P.chunks.length - 1; c++) {
+    if (map.getLayer(`fill${c}`)) map.setPaintProperty(`fill${c}`, 'fill-opacity', fillOpacity(S.dimmed));
+    if (map.getLayer(`edge${c}`)) { map.setPaintProperty(`edge${c}`, 'line-color', im ? '#f4f1e8' : '#0b1220'); map.setPaintProperty(`edge${c}`, 'line-opacity', ['case', ON, im ? 0.5 : 0.55, 0]); }
+  }
+}
+
+/* ---------------- base map style: plain / relief / satellite imagery ---------------- */
+const TILE_ROOT = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') + 'tiles/';
+function setBaseStyle(mode) {
+  if (mode !== 'plain' && !imgMeta?.[mode]) mode = 'plain';
+  S.layers.base = mode; store.set('layers', S.layers);
+  for (const k of Object.keys(imgMeta || {})) {
+    const id = 'img-' + k;
+    if (k === mode && !map.getLayer(id)) {
+      const m = imgMeta[k];
+      map.addSource(id, { type: 'raster', tiles: [TILE_ROOT + k + '/{z}/{x}/{y}.webp'], tileSize: m.tileSize || 512, maxzoom: m.maxzoom,
+        attribution: k === 'sat' ? 'Imagery: NASA Blue Marble' : 'Relief: Natural Earth II' });
+      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 150, 'raster-saturation': k === 'sat' ? -0.05 : 0 } }, 'z-land');
+    }
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', k === mode ? 'visible' : 'none');
+  }
+  const im = mode !== 'plain';
+  for (const id of ['land', 'lakes', 'geo-tint']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', im ? 'none' : (id === 'geo-tint' && !S.layers.geo ? 'none' : 'visible'));
+  document.querySelectorAll('#basesel button').forEach((b) => b.classList.toggle('on', b.dataset.base === mode));
+  S.styleDirty = true; restyleFills();
+}
+fetchJSON('tiles/meta.json').then((m) => {
+  imgMeta = m;
+  const seg = $('#basesel');
+  for (const b of seg.querySelectorAll('button')) b.hidden = b.dataset.base !== 'plain' && !m[b.dataset.base];
+  $('#basewrap').hidden = false;
+  mapReady.then(() => baseReady.then(() => setBaseStyle(S.layers.base)));
+}).catch(() => {});
 
 function chunkVisible(ci, on) {
   for (const { id } of kindLayers(ci)) {
@@ -595,11 +638,10 @@ function applyHighlight() {
   for (const { src: s, id } of S.hl) if (!(s === src && want.has(id))) map.getSource(s) && map.setFeatureState({ source: s, id }, { hl: false });
   for (const id of want) map.setFeatureState({ source: src, id }, { hl: true });
   S.hl = [...want].map((id) => ({ src, id }));
-  const dim = S.sel && want.size ? 0.42 : 0.82;
-  if (dim === S.dim && !S.dimDirty) return;
-  S.dim = dim;
-  for (let c = 0; c < P.chunks.length - 1; c++) if (map.getLayer(`fill${c}`))
-    map.setPaintProperty(`fill${c}`, 'fill-opacity', fillOpacity(dim));
+  const dimmed = !!(S.sel && want.size);
+  if (dimmed === S.dimmed && !S.styleDirty) return;
+  S.dimmed = dimmed; S.styleDirty = false;
+  restyleFills();
 }
 function polityRowsNow(n) {
   const y = S.year, out = [];
@@ -900,19 +942,49 @@ function renderYearLabel(y) {
   $('#year-era').textContent = e;
 }
 
-const track = $('#track');
-let trackRect = null;
+// Drag anywhere on the track. Hold still for a moment to switch to fine mode:
+// then every FINE_PX of movement is one year, so you can land on an exact year.
+const track = $('#track'), bubble = $('#bubble');
+const FINE_PX = 9;
+let trackRect = null, holdT = null, fine = null, downX = 0;
+const showBubble = () => {
+  bubble.textContent = yStr(S.year);
+  const w = track.clientWidth, bw = bubble.offsetWidth || 60, x = yearToPos(S.year) * w;
+  bubble.style.left = Math.max(bw / 2 - 6, Math.min(w - bw / 2 + 6, x)) + 'px';
+};
 track.addEventListener('pointerdown', (e) => {
   trackRect = track.getBoundingClientRect();
   track.setPointerCapture(e.pointerId);
   S.dragging = true; track.classList.add('drag'); stopPlay();
+  downX = e.clientX; fine = null;
   setYear(posToYear((e.clientX - trackRect.left) / trackRect.width));
+  showBubble();
+  clearTimeout(holdT);
+  holdT = setTimeout(() => enterFine(downX), 380);
 });
+function enterFine(x) {
+  fine = { x, y: S.year };
+  track.classList.add('fine');
+  navigator.vibrate?.(8);
+  showBubble();
+}
 track.addEventListener('pointermove', (e) => {
   if (!S.dragging) return;
-  setYear(posToYear((e.clientX - trackRect.left) / trackRect.width));
+  if (!fine) {
+    if (Math.abs(e.clientX - downX) > 6) { clearTimeout(holdT); holdT = setTimeout(() => enterFine(e.clientX), 380); downX = e.clientX; }
+    setYear(posToYear((e.clientX - trackRect.left) / trackRect.width));
+  } else {
+    const d = Math.round((e.clientX - fine.x) / FINE_PX);
+    let y = fine.y + d; if (fine.y > 0 && y <= 0) y -= 1; if (fine.y < 0 && y >= 0) y += 1;
+    setYear(y, { dir: d >= 0 ? 1 : -1 });
+  }
+  showBubble();
 });
-const endDrag = () => { if (!S.dragging) return; S.dragging = false; track.classList.remove('drag'); applyYear(true); };
+const endDrag = () => {
+  clearTimeout(holdT);
+  if (!S.dragging) return;
+  S.dragging = false; fine = null; track.classList.remove('drag', 'fine'); applyYear(true);
+};
 track.addEventListener('pointerup', endDrag);
 track.addEventListener('pointercancel', endDrag);
 
@@ -932,16 +1004,29 @@ function stepper(btn, dir) {
 stepper($('#prev'), -1);
 stepper($('#next'), 1);
 
-// Play: constant speed along the (non-linear) track, so dense eras slow down naturally
-let playRaf = null, playLast = 0, playPos = 0;
+// Play: constant speed along the (non-linear) track, so dense eras slow down naturally.
+// The speed button scales it; at the slowest settings it steps at most one year at a time.
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
+let speed = store.get('speed', 1);
+if (!SPEEDS.includes(speed)) speed = 1;
+const speedLabel = (v) => (v === 0.1 ? '⅒×' : v === 0.25 ? '¼×' : v === 0.5 ? '½×' : v + '×');
+$('#speed').textContent = speedLabel(speed);
+$('#speed').onclick = () => {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  store.set('speed', speed); $('#speed').textContent = speedLabel(speed);
+  if (S.playing) playPos = yearToPos(S.year);
+};
+let playRaf = null, playLast = 0, playPos = 0, playAcc = 0;
 function startPlay() {
   if (S.year >= MAX_Y) setYear(MIN_Y);
   S.playing = true; $('#play').classList.add('on');
   playPos = yearToPos(S.year); playLast = performance.now();
   const loop = (now) => {
     const dt = Math.min(0.1, (now - playLast) / 1000); playLast = now;
-    playPos += dt * 0.011;
-    const y = posToYear(playPos);
+    playPos += dt * 0.011 * speed;
+    let y = posToYear(playPos);
+    // Never skip years at slow speeds: advance by at most one year per step.
+    if (speed <= 0.5 && y > S.year + 1) { y = S.year + 1 === 0 ? 1 : S.year + 1; playPos = yearToPos(y); }
     if (playPos >= 1) { setYear(MAX_Y); stopPlay(); return; }
     if (y !== S.year) setYear(y);
     playRaf = requestAnimationFrame(loop);
@@ -990,6 +1075,7 @@ $('#btn-year').onclick = () => { $('#hint').hidden = true; S.sel?.type === 'year
 /* ---------------- layers popover ---------------- */
 $('#btn-layers').onclick = (e) => { e.stopPropagation(); $('#layers').hidden = !$('#layers').hidden; };
 document.addEventListener('pointerdown', (e) => { if (!$('#layers').hidden && !e.target.closest('#layers') && !e.target.closest('#btn-layers')) $('#layers').hidden = true; });
+document.querySelectorAll('#basesel button').forEach((b) => (b.onclick = () => setBaseStyle(b.dataset.base)));
 document.querySelectorAll('#layers input').forEach((inp) => {
   inp.checked = !!S.layers[inp.dataset.layer];
   inp.onchange = () => {

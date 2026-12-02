@@ -1,5 +1,6 @@
 // Orbis service worker: app shell cache-first, data stale-while-revalidate, Wikipedia network-first.
 const VERSION = 'orbis-v1';
+// tiles/meta.json is fetched network-first via the data rule below (stale-while-revalidate).
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
@@ -14,7 +15,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSION && !k.startsWith('orbis-tiles') && !k.endsWith('-wiki')) await caches.delete(k);
     await self.clients.claim();
     // Warm the rest of the atlas in the background so it works fully offline.
     const c = await caches.open(VERSION);
@@ -32,7 +33,12 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
-  const isData = url.pathname.includes('/data/');
+  // Imagery tiles: cache-first in a cache that survives app updates (only tiles you've viewed).
+  if (url.pathname.includes('/tiles/') && url.pathname.endsWith('.webp')) {
+    e.respondWith(caches.open('orbis-tiles').then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
+    return;
+  }
+  const isData = url.pathname.includes('/data/') || url.pathname.endsWith('/meta.json');
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });

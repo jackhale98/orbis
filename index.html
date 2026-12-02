@@ -32,12 +32,16 @@
 </div>
 
 <div id="layers" class="pop" hidden>
+  <div id="basewrap" hidden>
+    <div class="pop-title">Map style</div>
+    <div class="seg wide" id="basesel"><button data-base="plain">Plain</button><button data-base="relief">Relief</button><button data-base="sat">Satellite</button></div>
+  </div>
   <div class="pop-title">Show on the map</div>
   <label class="tog"><input type="checkbox" data-layer="wars" checked><span class="sw"></span><span class="dot war"></span>Wars <small>lines between the sides</small></label>
   <label class="tog"><input type="checkbox" data-layer="battles" checked><span class="sw"></span><span class="dot battle"></span>Battles <small>this year</small></label>
   <label class="tog"><input type="checkbox" data-layer="treaties" checked><span class="sw"></span><span class="dot treaty"></span>Treaties <small>signed recently</small></label>
   <label class="tog"><input type="checkbox" data-layer="alliances" checked><span class="sw"></span><span class="dot ally"></span>Alliances &amp; unions</label>
-  <label class="tog"><input type="checkbox" data-layer="events" checked><span class="sw"></span><span class="dot event"></span>Key events <small>revolutions, plagues…</small></label>
+  <label class="tog"><input type="checkbox" data-layer="events" checked><span class="sw"></span><span class="dot event"></span>Key events</label>
   <label class="tog"><input type="checkbox" data-layer="empires" checked><span class="sw"></span><span class="dot empire"></span>Empire outlines</label>
   <label class="tog"><input type="checkbox" data-layer="rivers" checked><span class="sw"></span><span class="dot river"></span>Rivers</label>
   <label class="tog"><input type="checkbox" data-layer="geo" checked><span class="sw"></span><span class="dot geo"></span>Geography <small>seas, ranges, deserts</small></label>
@@ -54,9 +58,10 @@
       <button class="step" id="prev" aria-label="Back one year">‹</button>
       <button id="year" aria-label="Set year"><span id="year-num">1500</span><span id="year-era"></span></button>
       <button class="step" id="next" aria-label="Forward one year">›</button>
+      <button class="speed" id="speed" aria-label="Playback speed">1×</button>
       <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15l13-7.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></button>
     </div>
-    <div id="track"><div id="track-fill"></div><div id="ticks"></div><div id="thumb"></div></div>
+    <div id="track"><div id="track-fill"></div><div id="ticks"></div><div id="thumb"></div><div id="bubble"></div></div>
   </div>
 </div>
 

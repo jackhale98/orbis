@@ -168,3 +168,20 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
   padding: 7px 11px; border-radius: 12px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.4); animation: up .2s ease-out; pointer-events: none; }
 #hint::after { content: ""; position: absolute; right: -5px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-right: 0; border-left-color: #4f8cff; }
 #timeline .row { margin-bottom: 6px; }
+
+.seg.wide { margin-bottom: 14px; }
+.seg.wide button { flex: 1; padding: 8px 0; }
+.seg.wide button[hidden] { display: none; }
+#layers { max-height: calc(100vh - 220px); overflow-y: auto; }
+
+.speed { height: 32px; min-width: 40px; padding: 0 8px; border-radius: 16px; background: rgba(255,255,255,.08); border: 1px solid var(--line);
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+#bubble { position: absolute; bottom: 34px; transform: translateX(-50%); background: #fff; color: #0b1120; font-weight: 700; font-size: 14px;
+  padding: 5px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+#bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #fff; }
+#track.drag #bubble { opacity: 1; }
+#track.fine #bubble { background: #ffd166; }
+#track.fine #bubble::after { border-top-color: #ffd166; }
+#track.fine #bubble::before { content: "FINE · "; font-size: 10.5px; letter-spacing: .08em; }
+#track.fine #thumb { background: #ffd166; transform: scale(1.4); }
+#timeline, #track, #bubble { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

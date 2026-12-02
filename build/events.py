@@ -8,6 +8,20 @@ to coordinates in `actors` for anything Cliopatria doesn't map.
 """
 import json, os, sys, time, re, urllib.request, urllib.parse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+WORKERS = 4   # Wikidata allows 5 parallel queries per client
+T0 = time.time()
+
+
+def log(*a):
+    print(f'[{time.time() - T0:6.0f}s]', *a, flush=True)
+
+
+def run_all(queries):
+    """Run independent queries in parallel; results in order."""
+    with ThreadPoolExecutor(WORKERS) as ex:
+        return list(ex.map(sparql, queries))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'events.json')
@@ -88,15 +102,15 @@ def ids_of(classes, min_sl=0):
 def batches(ids):
     for i in range(0, len(ids), BATCH):
         yield ' '.join('wd:' + x for x in ids[i:i + BATCH])
-        time.sleep(0.3)
 
 
 def items(classes, part_of=False, min_sl=0):
     ids = ids_of(classes, min_sl)
-    print(f'  {len(ids)} items', flush=True)
+    log(f'  {len(ids)} items')
     out = {}
+    qs = []
     for vals in batches(ids):
-        q = f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {"?y" if part_of else ""} WHERE {{
+        qs.append(f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {"?y" if part_of else ""} WHERE {{
   VALUES ?x {{ {vals} }}
   OPTIONAL {{ ?x wdt:P580 ?s1 }} OPTIONAL {{ ?x wdt:P585 ?s2 }} OPTIONAL {{ ?x wdt:P571 ?s3 }}
   OPTIONAL {{ ?x wdt:P582 ?e1 }} OPTIONAL {{ ?x wdt:P576 ?e2 }}
@@ -106,8 +120,9 @@ def items(classes, part_of=False, min_sl=0):
   OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
   OPTIONAL {{ ?art schema:about ?x ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title }}
   {"OPTIONAL { ?x wdt:P361 ?y }" if part_of else ""}
-}}'''
-        for b in sparql(q):
+}}''')
+    for res in run_all(qs):
+        for b in res:
             x = qid(b['x']['value'])
             o = out.setdefault(x, {'id': x, 's': None, 'e': None, 'c': None, 'sl': 0, 'lab': None, 'title': None, 'y': set()})
             for k in ('s1', 's2', 's3'):
@@ -128,38 +143,38 @@ def items(classes, part_of=False, min_sl=0):
 def links(ids, pattern):
     """Participants for the given items. `pattern` uses ?x (item) and ?p (participant)."""
     m = defaultdict(set)
-    ids = sorted(ids)
-    for vals in batches(ids):
-        q = f'''SELECT DISTINCT ?x ?p WHERE {{
+    qs = [f'''SELECT DISTINCT ?x ?p WHERE {{
   VALUES ?x {{ {vals} }}
   {pattern}
   FILTER NOT EXISTS {{ ?p wdt:P31 wd:Q5 }}
-}}'''
-        for b in sparql(q):
+}}''' for vals in batches(sorted(ids))]
+    for res in run_all(qs):
+        for b in res:
             m[qid(b['x']['value'])].add(qid(b['p']['value']))
+    log(f'  participants for {len(m)} items')
     return m
 
 
 def fetch():
-    print('wars…', flush=True)
+    log('wars…')
     wars = items(WAR_CLASSES)
     print(' ', len(wars), flush=True)
     wp = links(wars, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
     print('  participants for', len(wp), flush=True)
 
-    print('battles…', flush=True)
+    log('battles…')
     battles = items(BATTLE_CLASSES, part_of=True, min_sl=1)
     print(' ', len(battles), flush=True)
     bp = links(battles, '{ ?x wdt:P710 ?p }')
 
-    print('treaties…', flush=True)
+    log('treaties…')
     treaties = items(TREATY_CLASSES)
     print(' ', len(treaties), flush=True)
     tp = links(treaties, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
 
     events, ep = {}, {}
     for kind, (classes, min_sl) in EVENT_GROUPS.items():
-        print(f'events: {kind}…', flush=True)
+        log(f'events: {kind}…')
         try:
             got = items(classes, min_sl=min_sl)
             links_ = links([k for k, o in got.items() if o['c']], '{ ?x wdt:P710 ?p }')
@@ -267,23 +282,23 @@ def fetch_actors(wp, bp, tp, actors, ep=None):
             actors_ids |= s
     print('actors…', len(actors_ids), flush=True)
     ids = sorted(x for x in actors_ids if re.match(r'^Q\d+$', x))
+    qs = []
     for i in range(0, len(ids), 400):
         chunk = ' '.join('wd:' + x for x in ids[i:i + 400])
-        q = f'''SELECT ?x ?lab ?c ?cc ?hc ?s ?e WHERE {{
+        qs.append(f'''SELECT ?x ?lab ?c ?cc ?hc WHERE {{
       VALUES ?x {{ {chunk} }}
       OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
       OPTIONAL {{ ?x wdt:P625 ?c }}
       OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
       OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
-      OPTIONAL {{ ?x wdt:P571 ?s }} OPTIONAL {{ ?x wdt:P576 ?e }}
-    }}'''
-        for b in sparql(q):
+    }}''')
+    for res in run_all(qs):
+        for b in res:
             x = qid(b['x']['value'])
             a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None})
             a['lab'] = a['lab'] or val(b, 'lab')
             a['cap'] = a['cap'] or point(val(b, 'cc')) or point(val(b, 'hc'))
             a['c'] = a['c'] or point(val(b, 'c'))
-        time.sleep(1)
 
 
 

@@ -1,0 +1,39 @@
+name: Build imagery tiles
+# Downloads NASA Blue Marble and Natural Earth II, cuts them into WebP tiles and
+# publishes them on the `tiles` branch (kept out of main so the repo stays small).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [build/imagery.py]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: imagery
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pillow
+      - name: Cut tiles
+        run: python3 build/imagery.py out
+      - name: Publish to tiles branch
+        run: |
+          cd out
+          git init -q -b tiles
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Imagery tiles ($(date -u +%Y-%m-%d))"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" tiles
+          cd ..
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
