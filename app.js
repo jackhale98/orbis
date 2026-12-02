@@ -153,6 +153,8 @@ const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { tim
 
 function indexPolities() {
   const R = P.rows;
+  realmOf = new Map();
+  R.forEach((r) => { if (r[3] === 1) realmOf.set(P.names[r[0]][0], r[0]); });
   spanByName = P.names.map(() => [Infinity, -Infinity]);
   chunkRows = P.chunks.slice(0, -1).map(() => []);
   R.forEach((r, i) => {
@@ -459,6 +461,7 @@ let warBattles = new Map(), warBattlesYear = new Map();
 function indexEvents() {
   // Items Wikidata has no English name for (title is just an id) aren't useful on the map.
   const named = (x) => !/^Q\d+$/.test(x[1]);
+  E.wars.forEach((w) => { if (!named(w)) { const n = [...new Set(w[7].map((a) => E.actors[a][1]))].slice(0, 3); w[1] = n.length ? n.join(' – ') + ' conflict' : 'Unnamed conflict'; w.unnamed = true; } });
   E.treaties = E.treaties.filter(named); E.battles = E.battles.filter(named); E.events = (E.events || []).filter(named);
   actorQ = E.actors.map((a) => a[0]);
   warBattles = new Map(); warBattlesYear = new Map();
@@ -731,10 +734,24 @@ function applyHighlight() {
   S.dimmed = dimmed; S.styleDirty = false;
   restyleFills();
 }
+// Selecting "Kingdom of France" means the whole realm: the royal domain, the composite
+// "(Kingdom of France)" and every territory recorded as part of it that year.
+let realmOf = new Map(); // display name -> composite name index
+function realmIndex(n) { return realmOf.get(P.names[n][0]); }
 function polityRowsNow(n) {
-  const y = S.year, out = [];
-  for (const i of chunkRows[chunkOf(y)] || []) { const r = P.rows[i]; if (r[0] === n && r[1] <= y && r[2] >= y) out.push(i); }
+  const y = S.year, out = [], c = realmIndex(n);
+  for (const i of chunkRows[chunkOf(y)] || []) {
+    const r = P.rows[i];
+    if (r[1] > y || r[2] < y) continue;
+    if (r[0] === n || (c != null && (r[0] === c || r[8] === c))) out.push(i);
+  }
   return out;
+}
+function realmMembers(n, y) {
+  const c = realmIndex(n); if (c == null) return [];
+  const out = new Set();
+  for (const i of chunkRows[chunkOf(y)] || []) { const r = P.rows[i]; if (r[8] === c && r[1] <= y && r[2] >= y && r[0] !== n && P.names[r[0]][0] !== P.names[n][0]) out.add(r[0]); }
+  return [...out];
 }
 
 /* ---------------- polity interactions ---------------- */
@@ -964,6 +981,8 @@ function renderSel(update) {
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
     const wkey = nm[1] || 'n:' + nm[0];
     h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt)}</div>`;
+    const mem = realmMembers(sel.n, y);
+    if (mem.length) h += `<div class="sec">Realm in ${esc(yStr(y))} (${mem.length + 1} territories)</div><div class="chips">${mem.slice(0, 24).map((m) => `<button class="chip" data-act="name:${m}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === m)?.[4] || 0]}"></i>${esc(P.names[m][0])}</button>`).join('')}${mem.length > 24 ? `<span class="chip ghost">+${mem.length - 24}</span>` : ''}</div>`;
     const wars = polityWars(sel, y);
     const self = new Set([nm[0], memberOf != null ? P.names[memberOf][0] : '']);
     h += `<div class="sec">At war in ${esc(yStr(y))}</div>`;
@@ -988,7 +1007,7 @@ function renderSel(update) {
     h += `<div class="kicker"><span class="dot war"></span>War · ${ylinks(W[2], W[3])}</div><div class="sheet-title">${esc(W[1])}</div>`;
     h += `<div class="sheet-sub">${y < W[2] ? `Starts in ${W[2] - y} years` : y > W[3] ? `Ended ${y - W[3]} years ago` : `Year ${y - W[2] + 1} of ${W[3] - W[2] + 1}`}</div>`;
     h += `<div class="sec">Participants</div>${actorChips(W[7], yy, COL.war, 30) || '<div class="empty">Not recorded</div>'}`;
-    h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
+    if (!W.unnamed) h += `<div data-wiki="${esc(W[1])}">${keepWiki && keepWiki.dataset.wiki === W[1] ? keepWiki.innerHTML : wikiBlock(W[1])}</div>`;
     const bs = (warBattles.get(sel.id) || []).slice().sort((a, b) => E.battles[a][2] - E.battles[b][2]);
     h += `<div class="sec">Battles${bs.length ? ` (${bs.length})` : ''}</div>`;
     bs.sort((a, b) => E.battles[a][2] - E.battles[b][2] || (E.battles[a][8] || 0) - (E.battles[b][8] || 0));
@@ -1348,9 +1367,12 @@ setSpeed(speed); setDir(playDir);
 
 // Long-press menus (speed, play direction). A short tap keeps its normal action.
 function longPress(el, onLong) {
-  let t = null, fired = false;
-  el.addEventListener('pointerdown', () => { fired = false; clearTimeout(t); t = setTimeout(() => { fired = true; navigator.vibrate?.(10); onLong(); }, 420); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => clearTimeout(t)));
+  let t = null, fired = false, t0 = 0;
+  const fire = () => { if (fired) return; fired = true; clearTimeout(t); navigator.vibrate?.(10); onLong(); };
+  el.addEventListener('pointerdown', () => { fired = false; t0 = performance.now(); clearTimeout(t); t = setTimeout(fire, 420); });
+  // if the main thread was busy, the timer may not have run yet — the hold time decides
+  el.addEventListener('pointerup', () => { if (t0 && performance.now() - t0 >= 420) fire(); clearTimeout(t); t0 = 0; });
+  ['pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => { clearTimeout(t); t0 = 0; }));
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   el.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
 }
