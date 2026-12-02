@@ -5,7 +5,7 @@ Runs in GitHub Actions (needs open internet). Reads data/polities.json (for the 
 ids and year spans of the mapped polities) and writes:
   data/rulers.json    {"t": [titles], "p": {qid: [[name, personQid, from, to, title], ...]},
                        "s": {qid: [[replaces...], [replaced by...]]}}
-  data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid], ...]}
+  data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid, capitalQid], ...]}
 
 Rulers come from the office a state names as its head of state (P1906, e.g. "King of France")
 and everyone who held it (P39, with start/end dates), plus direct head-of-state statements
@@ -28,6 +28,10 @@ def log(*a):
     print(f'[{time.time() - T0:6.0f}s]', *a, flush=True)
 
 
+class QueryFailed(Exception):
+    pass
+
+
 def sparql(q, tries=5):
     data = urllib.parse.urlencode({'query': q, 'format': 'json'}).encode()
     for k in range(tries):
@@ -41,7 +45,7 @@ def sparql(q, tries=5):
             wait = 10 * (k + 1)
             print(f'  query failed ({e}); retry in {wait}s', flush=True)
             time.sleep(wait)
-    raise SystemExit('query failed repeatedly')
+    raise QueryFailed('query failed repeatedly')
 
 
 def run_all(qs):
@@ -76,11 +80,23 @@ def val(b, k):
     return b[k]['value'] if k in b else None
 
 
-def by_state(template, ids):
-    out = []
-    for res in run_all([template.replace('VALS', v) for v in batches(ids)]):
-        out.extend(res)
-    return out
+def by_state(template, ids, n=BATCH, soft=False):
+    """Run a per-state query in batches. soft: a batch that keeps timing out is skipped."""
+    def one(q):
+        try:
+            return sparql(q, tries=3 if soft else 5)
+        except QueryFailed:
+            if not soft:
+                raise SystemExit('query failed repeatedly')
+            log('  a batch timed out and was skipped')
+            return []
+    with ThreadPoolExecutor(WORKERS) as ex:
+        res = list(ex.map(one, [template.replace('VALS', v) for v in batches(ids, n)]))
+    return [b for x in res for b in x]
+
+
+# "is a kind of head of state": up to four subclass steps from the office (king of X -> king -> monarch -> head of state)
+HOS = '(wdt:P31|wdt:P279)/wdt:P279?/wdt:P279?/wdt:P279? wd:Q48352'
 
 
 # ---------- mapped polities ----------
@@ -129,7 +145,7 @@ def resolve_caps(s, lst):
         if t is None:
             nxt = next((d['f'] for d in dated[i + 1:] if d['f'] is not None and d['f'] > f), None)
             t = nxt - 1 if nxt is not None else hi
-        out.append([c['n'], c['c'][0], c['c'][1], f, t])
+        out.append([c['n'], c['c'][0], c['c'][1], f, t, c['q']])
     undated = [c for c in uniq if c['f'] is None and c['t'] is None]
     if undated:
         pref = [c for c in undated if c['pref']] or undated
@@ -147,18 +163,32 @@ def resolve_caps(s, lst):
             if b - a < 5 and out:
                 continue
             for c in pref:
-                out.append([c['n'], c['c'][0], c['c'][1], a, b])
+                out.append([c['n'], c['c'][0], c['c'][1], a, b, c['q']])
     res = []
     for o in out:
         f, t = max(lo, o[3]), min(hi, o[4])
         if f <= t:
-            res.append([o[0], o[1], o[2], f, t, s])
+            res.append([o[0], o[1], o[2], f, t, s, o[5]])
     return res
+
+
+def merge_same_place(lst):
+    """Two items for one city (e.g. "Rome" and "ancient Rome") with overlapping years -> one."""
+    out = []
+    for c in sorted(lst, key=lambda c: (c[3], c[0][:1].islower())):
+        o = next((o for o in out if abs(o[1] - c[1]) < 0.15 and abs(o[2] - c[2]) < 0.15 and c[3] <= o[4] + 1 and c[4] >= o[3] - 1), None)
+        if o:
+            o[3], o[4] = min(o[3], c[3]), max(o[4], c[4])
+            if o[0][:1].islower() and not c[0][:1].islower():
+                o[0], o[6] = c[0], c[6]
+        else:
+            out.append(list(c))
+    return out
 
 
 capitals = []
 for s, lst in caps.items():
-    capitals.extend(resolve_caps(s, lst))
+    capitals.extend(merge_same_place(resolve_caps(s, lst)))
 log(len(capitals), 'capital periods')
 
 # ---------- heads of state ----------
@@ -177,9 +207,9 @@ log(len(offices), 'offices named by the states')
 # Offices that say which state they belong to (P1001) and are a kind of head of state.
 for b in by_state('''SELECT ?s ?o ?ol WHERE {
   VALUES ?s { VALS }
-  ?o wdt:P1001 ?s . ?o wdt:P279* wd:Q48352 .
+  ?o wdt:P1001 ?s . ?o HOS .
   OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
-}''', ids):
+}'''.replace('HOS', HOS), ids, 50, soft=True):
     o = qid(b['o']['value'])
     offices[o].add(qid(b['s']['value']))
     office_label.setdefault(o, val(b, 'ol') or '')
@@ -229,11 +259,11 @@ for b in by_state('''SELECT DISTINCT ?s ?h ?hl ?st ?en ?ol WHERE {
   VALUES ?s { VALS }
   { ?x pq:P642 ?s } UNION { ?x pq:P1001 ?s }
   ?h p:P39 ?x . ?x ps:P39 ?o . ?h wdt:P31 wd:Q5 .
-  ?o wdt:P279* wd:Q48352 .
+  ?o HOS .
   OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
   OPTIONAL { ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }
   OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
-}''', ids):
+}'''.replace('HOS', HOS), ids, 50, soft=True):
     s, nm = qid(b['s']['value']), val(b, 'hl')
     f, t = year(val(b, 'st')), year(val(b, 'en'))
     if not nm or (f is None and t is None):

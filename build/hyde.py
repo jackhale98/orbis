@@ -16,8 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'hyde')
 CACHE = os.path.join(ROOT, 'build', 'cache', 'hyde')
 # landing pages of the HYDE 3.3 publications; their "View contents" links lead to the files
-ROOTS = ['https://public.yoda.uu.nl/geo/UU01/AEZZIT.html', 'https://public.yoda.uu.nl/geo/UU01/67UHB4.html',
-         'https://public.yoda.uu.nl/geo/UU01/94FNH0.html']
+ROOTS = ['https://public.yoda.uu.nl/geo/UU01/94FNH0.html', 'https://public.yoda.uu.nl/geo/UU01/AEZZIT.html',
+         'https://public.yoda.uu.nl/geo/UU01/67UHB4.html']
 UA = 'OrbisAtlasBuilder/1.0 (+https://github.com/jackhale98/orbis)'
 YEARS = [-3000, -2000, -1000, 0] + list(range(100, 1800, 100)) + [1750, 1800, 1850, 1900, 1950, 2000, 2020]
 YEARS = sorted(set(YEARS))
@@ -62,9 +62,20 @@ def crawl():
     """Breadth-first walk of the public listing; returns {year: zip url} for population zips."""
     found = {}
     for root in ROOTS:
-        ds = root.rsplit('/', 1)[-1].split('.')[0]          # e.g. AEZZIT
-        scope = root.rsplit('/', 1)[0] + '/'
-        queue, seen = [(root, 0)], set()
+        # the landing page links to the data vault on another host; crawl under that link
+        html = get(root)
+        if not html:
+            continue
+        p = Links(); p.feed(html)
+        vaults = [h for h in p.links if 'public.data.uu.nl' in h]
+        log('landing', root, '->', vaults)
+        if not vaults:
+            continue
+        start = vaults[0].replace(':443/', '/')
+        if not start.endswith('/'):
+            start += '/'
+        scope = urllib.parse.unquote(start).lower()
+        queue, seen = [(start, 0)], set()
         while queue:
             url, d = queue.pop(0)
             if url in seen or d > 5:
@@ -80,10 +91,10 @@ def crawl():
                 log('  blocked by bot protection at', url)
                 continue
             for h in p.links:
-                full = urllib.parse.urljoin(url, h).split('#')[0]
-                if not full.startswith(scope) or ds not in full or full == url or h.startswith('#'):
+                full = urllib.parse.urljoin(url, h).split('#')[0].replace(':443/', '/')
+                if not urllib.parse.unquote(full).lower().startswith(scope) or full == url or h.startswith('#') or h.startswith('?'):
                     continue
-                low = full.lower()
+                low = urllib.parse.unquote(full).lower()
                 m = re.search(r'/(\d+)(ad|bc)_pop\.zip$', low)
                 if m:
                     y = int(m.group(1)) * (-1 if m.group(2) == 'bc' else 1)

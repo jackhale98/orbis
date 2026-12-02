@@ -1,25 +1,44 @@
-// Orbis service worker: app shell cache-first, data stale-while-revalidate, Wikipedia network-first.
+// Orbis service worker.
+// - App shell (html/js/css): network first with a short timeout, cached per version.
+// - Data (borders, events, places…): kept in a cache that survives app updates and served
+//   from it straight away, refreshed in the background (stale-while-revalidate). So a new
+//   deploy doesn't make anyone download the atlas again.
+// - Imagery tiles: cache-first in their own long-lived cache.
+// - Wikipedia/Wikidata: network first, cache as fallback.
+// The full atlas is only fetched for offline use when the page asks ('warm'), which it does
+// some time after loading and only on a decent connection.
 const VERSION = 'orbis-v1';
-// tiles/meta.json is fetched network-first via the data rule below (stale-while-revalidate).
+const DATA_CACHE = 'orbis-data';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js', 'decode-worker.js',
-  'data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
-const DATA = [...Array(26).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/base/geo.json']);
+const DATA = ['data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json']
+  .concat([...Array(26).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`))
+  .concat(['data/events.json', 'data/places/pleiades.json', 'data/places/cities.json', 'data/capitals.json', 'data/rulers.json', 'data/lineage.json']);
 
 self.addEventListener('install', (e) => {
+  // the page has just fetched these, so this is normally served from the HTTP cache
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION && !k.startsWith('orbis-tiles') && !k.endsWith('-wiki')) await caches.delete(k);
+    const keep = (k) => k === VERSION || k === DATA_CACHE || k.startsWith('orbis-tiles') || k.endsWith('-wiki');
+    for (const k of await caches.keys()) if (!keep(k)) await caches.delete(k);
     await self.clients.claim();
-    // Warm the rest of the atlas in the background so it works fully offline.
-    const c = await caches.open(VERSION);
-    for (const u of DATA) { if (!(await c.match(u))) { try { await c.add(u); } catch {} } }
+  })());
+});
+
+let warming = false;
+self.addEventListener('message', (e) => {
+  if (e.data !== 'warm' || warming) return;
+  warming = true;
+  e.waitUntil((async () => {
+    const c = await caches.open(DATA_CACHE);
+    for (const u of DATA) { if (!(await c.match(u, { ignoreSearch: true }))) { try { await c.add(u); } catch {} } }
+    warming = false;
   })());
 });
 
@@ -33,21 +52,28 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
-  // Imagery tiles: cache-first in a cache that survives app updates (only tiles you've viewed).
   if (url.pathname.includes('/tiles/') && url.pathname.endsWith('.webp')) {
     e.respondWith(caches.open('orbis-tiles').then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;
   }
-  const isData = url.pathname.includes('/data/') || url.pathname.endsWith('/meta.json');
+  const isData = url.pathname.includes('/data/') || url.pathname.includes('/fonts/') || url.pathname.endsWith('/meta.json');
+  if (isData) {
+    e.respondWith(caches.open(DATA_CACHE).then(async (c) => {
+      const hit = await c.match(e.request, { ignoreSearch: true });
+      const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    }));
+    return;
+  }
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
-    const shell = !url.pathname.includes('/vendor/') && (url.pathname.endsWith('/') || /\.(html|js|css|webmanifest)$/.test(url.pathname));
-    if (shell && hit) {
-      // app shell: try the network briefly so updates show up, fall back to the cache offline
+    if (hit && !url.pathname.includes('/vendor/')) {
+      // app shell: try the network briefly so updates show up, fall back to the cache
       return Promise.race([net, new Promise((r) => setTimeout(() => r(hit), 1500))]).catch(() => hit);
     }
-    if (hit) { if (isData) net.catch(() => {}); return hit; }
+    if (hit) return hit;
     return net;
   }));
 });

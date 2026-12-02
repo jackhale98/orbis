@@ -46,7 +46,7 @@ const S = {
   year: 1500,
   chunk: -1,
   shownYear: null,
-  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, places: true, rivers: true, geo: true, saver: false, base: 'plain' }, store.get('layers', {})),
+  layers: Object.assign({ wars: true, battles: true, treaties: true, alliances: true, events: true, empires: true, peoples: true, places: true, rivers: true, geo: true, saver: false, capitals: true, roads: true, pop: false, base: 'plain' }, store.get('layers', {})),
   sel: null,           // {type:'polity'|'war'|'battle'|'treaty'|'year', ...}
   hl: [],              // highlighted feature ids in active chunk
   dragging: false,
@@ -60,6 +60,8 @@ let E = null;          // events.json (may be null until loaded / if missing)
 let eventsState = 'loading'; // 'loading' | 'ok' | 'missing'
 let byQid = new Map(); // qid -> [row indices], kind 0/1 only
 let spanByName = [];   // name idx -> [from, to]
+let nameByQid = new Map(); // qid -> [name indices]
+let firstRow = [];     // name idx -> a row index (for its colour)
 let chunkRows = [];    // chunk -> [row indices]
 const chunkReady = {};
 
@@ -117,21 +119,28 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
   buildTicks();
   setThumb(S.year);
   renderYearLabel(S.year);
-  [P] = await Promise.all([politiesReady, mapReady]);
+  // Show the globe as soon as the map engine is up; borders and data stream in after,
+  // with a note on the map instead of a blocking splash (matters on slow connections).
+  await mapReady;
+  $('#splash').classList.add('gone');
+  setTimeout(() => $('#splash').remove(), 400);
+  baseReady.then(addBase).catch(console.warn);
+  showLoading(true, 'Loading the atlas…', 0);
+  P = await politiesReady;
   indexPolities();
   addInteractionLayers();
   addPlaceLayers();
+  addCapitalLayers();
+  const ci = chunkOf(S.year);
+  showLoading(true, null, 0);
+  await loadChunk(ci);
+  showLoading(false);
+  applyYear(true);
+  document.querySelector('.maplibre-ctrl-attrib, .maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
   idle(() => {
     fetchJSON('data/places/pleiades.json').then((d) => { ANC = d.places; refreshPlaces(); }).catch(() => {});
     fetchJSON('data/places/cities.json').then((d) => { CITIES = d.cities; refreshPlaces(); }).catch(() => {});
   });
-  const ci = chunkOf(S.year);
-  await loadChunk(ci);
-  baseReady.then(addBase).catch(console.warn);
-  applyYear(true);
-  $('#splash').classList.add('gone');
-  document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-  setTimeout(() => $('#splash').remove(), 400);
   idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
   fetchJSON('data/events.json').then((e) => { E = e; eventsState = 'ok'; indexEvents(); refreshInteractions(); monthsYear = null; renderMonths(); if (S.sel) renderSel(true); }).catch((e) => {
     console.warn('events unavailable', e); eventsState = 'missing'; updateHappening(); if (S.sel) renderSel(true);
@@ -149,6 +158,9 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
       const t = $('#toast'); t.innerHTML = 'New version available — <b>tap to refresh</b>'; t.hidden = false; t.onclick = () => location.reload();
     });
     navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+    // Fill the offline cache later, on a decent connection, so it never competes with what's on screen.
+    const c = navigator.connection, slow = c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''));
+    if (!slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage('warm')), 20000);
   }
 })();
 
@@ -160,15 +172,21 @@ function indexPolities() {
   R.forEach((r) => { if (r[3] === 1) realmOf.set(P.names[r[0]][0], r[0]); });
   spanByName = P.names.map(() => [Infinity, -Infinity]);
   chunkRows = P.chunks.slice(0, -1).map(() => []);
+  firstRow = P.names.map(() => -1);
   R.forEach((r, i) => {
     const [n, f, t, k] = r;
     const sp = spanByName[n]; if (f < sp[0]) sp[0] = f; if (t > sp[1]) sp[1] = t;
+    if (firstRow[n] < 0 && k !== 2) firstRow[n] = i;
     if (k !== 2) {
       const q = P.names[n][2];
       if (q) { let a = byQid.get(q); if (!a) byQid.set(q, (a = [])); a.push(i); }
     }
     for (let c = 0; c < chunkRows.length; c++) if (f < P.chunks[c + 1] && t >= P.chunks[c]) chunkRows[c].push(i);
   });
+  byDisplay = new Map();
+  P.names.forEach((nm, n) => { if (firstRow[n] < 0) return; let a = byDisplay.get(nm[0]); if (!a) byDisplay.set(nm[0], (a = [])); a.push(n); });
+  nameByQid = new Map();
+  P.names.forEach((nm, n) => { if (nm[2] && firstRow[n] >= 0) { let a = nameByQid.get(nm[2]); if (!a) nameByQid.set(nm[2], (a = [])); a.push(n); } });
 }
 
 function chunkOf(y) {
@@ -358,6 +376,7 @@ function loadChunk(ci) {
 }
 
 function restyleFills() {
+  if (!P) return;
   const im = imageryOn();
   for (let c = 0; c < P.chunks.length - 1; c++) {
     if (map.getLayer(`fill${c}`)) map.setPaintProperty(`fill${c}`, 'fill-opacity', fillOpacity(S.dimmed));
@@ -385,7 +404,7 @@ function setBaseStyle(mode) {
   for (const id of ['land', 'geo-tint']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', im ? 'none' : (id === 'geo-tint' && !S.layers.geo ? 'none' : 'visible'));
   if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-opacity', im ? 0 : 1);
   document.querySelectorAll('#basesel button').forEach((b) => b.classList.toggle('on', b.dataset.base === mode));
-  S.styleDirty = true; restyleFills();
+  S.styleDirty = true; restyleFills(); styleRoads();
 }
 fetchJSON('tiles/meta.json').then((m) => {
   imgMeta = m;
@@ -432,10 +451,10 @@ function setLabelFilters(ci, y) {
 }
 
 let loadingT = null;
-function showLoading(on) {
+function showLoading(on, text, delay = 250) {
   clearTimeout(loadingT);
   // only mention it if it takes a noticeable moment
-  if (on) loadingT = setTimeout(() => { const el = $('#loading'); el.textContent = `Drawing the borders of ${yStr(S.year)}…`; el.hidden = false; }, 250);
+  if (on) loadingT = setTimeout(() => { const el = $('#loading'); el.textContent = text || `Drawing the borders of ${yStr(S.year)}…`; el.hidden = false; }, delay);
   else $('#loading').hidden = true;
 }
 
@@ -755,6 +774,9 @@ function highlightRows() {
   const sel = S.sel, y = S.year; if (!sel || !P) return [];
   const rowsFor = (q) => (byQid.get(q) || []).filter((i) => P.rows[i][1] <= y && P.rows[i][2] >= y);
   if (sel.type === 'polity') return P.rows.map((r, i) => i).filter((i) => P.rows[i][0] === sel.n && P.rows[i][1] <= y && P.rows[i][2] >= y);
+  if (sel.type === 'ruler' && sel.n != null) return polityRowsNow(sel.n);
+  if (sel.type === 'cap' && CAPS) return namesForQ(CAPS[sel.id][5]).flatMap((m) => polityRowsNow(m));
+  if (sel.type === 'road') return [];
   if (!E) return [];
   let acts = sel.type === 'war' ? E.wars[sel.id][7] : sel.type === 'battle' ? E.battles[sel.id][7] : sel.type === 'treaty' ? E.treaties[sel.id][6] : sel.type === 'event' ? E.events[sel.id][7] : [];
   if (sel.type === 'year') {
@@ -960,13 +982,14 @@ function closeSheet(fromHistory) {
   S.yf = 'all';
   padMap();
   S.sel = null;
+  refreshCapitals();
   setEventVisibility();
   refreshInteractions();
 }
 $('#sheet-close').onclick = () => closeSheet();
 
 let sheetT = null;
-function refreshSheetSoon() { clearTimeout(sheetT); sheetT = setTimeout(() => S.sel && renderSel(true), S.dragging || S.playing ? 250 : 0); }
+function refreshSheetSoon() { if (S.lifeDrag) return; clearTimeout(sheetT); sheetT = setTimeout(() => S.sel && renderSel(true), S.dragging || S.playing ? 250 : 0); }
 
 // Years in a sheet are buttons: tap to jump the timeline there.
 const ylink = (y, label) => `<button class="ylink" data-act="year:${y}">${esc(label || yStr(y))}</button>`;
@@ -974,9 +997,9 @@ function ylinks(a, b) {
   if (a === b || b == null) return ylink(a);
   return `${ylink(a)}<span class="ydash">–</span>${ylink(b)}`;
 }
-function itemHTML({ act, color, t1, t2, yr, icon }) {
+function itemHTML({ act, color, t1, t2, yr, icon, cls }) {
   // An index line: mark, name, dotted leader, dates; the description runs underneath.
-  return `<button class="item" data-act="${esc(act)}">${icon ? `<span class="ricon" style="color:${color}">${icon}</span>` : `<span class="dot" style="background:${color}"></span>`}<span class="t1">${esc(t1)}</span><span class="lead"></span><span class="yr">${yr ? esc(yr) : ''}</span>${t2 ? `<span class="t2">${esc(t2)}</span>` : ''}</button>`;
+  return `<button class="item${cls ? ' ' + cls : ''}" data-act="${esc(act)}">${icon ? `<span class="ricon" style="color:${color}">${icon}</span>` : `<span class="dot" style="background:${color}"></span>`}<span class="t1">${esc(t1)}</span><span class="lead"></span><span class="yr">${yr ? esc(yr) : ''}</span>${t2 ? `<span class="t2">${esc(t2)}</span>` : ''}</button>`;
 }
 // Tappable chips for participants: jump to that country (or place) in the current year.
 function actorChips(list, y, color, max = 10) {
@@ -1045,11 +1068,11 @@ function yearPanel(y) {
   return h;
 }
 
-const warItem = (w, y, exclude) => {
+const warItem = (w, y, exclude, cls) => {
   const W = E.wars[w];
   const others = W[7].map((a) => actorName(a, y)).filter((n) => !exclude || !exclude.has(n));
   const uniq = [...new Set(others)];
-  return itemHTML({ act: 'war:' + w, color: COL.war, t1: W[1], t2: uniq.length ? (exclude ? 'vs ' : '') + uniq.slice(0, 4).join(', ') + (uniq.length > 4 ? ` +${uniq.length - 4}` : '') : '', yr: span(W[2], W[3]) });
+  return itemHTML({ act: 'war:' + w, color: COL.war, t1: W[1], t2: uniq.length ? (exclude ? 'vs ' : '') + uniq.slice(0, 4).join(', ') + (uniq.length > 4 ? ` +${uniq.length - 4}` : '') : '', yr: span(W[2], W[3]), cls });
 };
 
 function renderSel(update) {
@@ -1061,9 +1084,11 @@ function renderSel(update) {
     const rowsNow = polityRowsNow(sel.n);
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
     const kd = P.rows[sel.row][3];
-    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'Approximate territory' : 'Polity'}, ${ylinks(sp[0], sp[1])}</div>`;
+    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'People or region' : 'State'}, ${ylinks(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
-    h += `<div class="sheet-sub">${rowsNow.length ? `In ${yStr(y)}` : `Not on the map in ${yStr(y)}`}${memberOf != null && P.names[memberOf][0] !== nm[0] ? `, part of ${esc(P.names[memberOf][0])}` : ''}</div>`;
+    h += `<div class="sheet-sub life-cap">${lifeCaption(sel.n, y)}</div>`;
+    var PS = politySections(sel.n, y);
+    h += PS.top;
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
     const wkey = nm[1] || 'n:' + nm[0];
     h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt)}</div>`;
@@ -1087,6 +1112,35 @@ function renderSel(update) {
           .map((t) => itemHTML({ act: 'treaty:' + t, color: COL.treaty, t1: E.treaties[t][1], t2: E.treaties[t][6].map((a) => actorName(a, E.treaties[t][2])).filter((n) => n !== nm[0]).slice(0, 4).join(', '), yr: yStr(E.treaties[t][2]) })).join('');
       }
     }
+    h += PS.rest;
+  } else if (sel.type === 'ruler') {
+    if (!stateData() || !RUL.p[sel.q]?.[sel.i]) h += `<div class="empty">Loading…</div>`;
+    else {
+      const list = RUL.p[sel.q], r = list[sel.i], n = sel.n, yrs = r[3] - r[2];
+      h += `<div class="kicker"><span class="dot" style="background:${polColor(n)}"></span>${esc(RUL.t[r[4]] || 'Head of state')}, ${ylinks(r[2], r[3])}</div><div class="sheet-title">${esc(r[0])}</div>`;
+      h += `<div class="sheet-sub">${yrs > 0 ? `Reigned ${yrs} year${yrs === 1 ? '' : 's'}` : 'Reigned less than a year'} — <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a></div>`;
+      const nb = (k, lbl) => list[k] ? `<div class="succ"><span class="lbl">${lbl}</span><button class="chip" data-act="ruler:${sel.q}:${k}"><i style="background:${polColor(n)}"></i>${esc(list[k][0])} <span class="cy">${esc(span(list[k][2], list[k][3]))}</span></button></div>` : '';
+      h += nb(sel.i - 1, 'Preceded by') + nb(sel.i + 1, 'Succeeded by');
+      sel.wiki ||= wikiTitle({ q: r[1], name: r[0] });
+      h += `<div data-wiki="ruler:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'ruler:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+      const ws = lifeWars(n).filter((w) => E.wars[w][3] >= r[2] && E.wars[w][2] <= r[3]);
+      if (ws.length) h += `<div class="sec">Wars during the reign <span class="cnt">${ws.length}</span></div>` + ws.slice(0, 40).map((w) => warItem(w, Math.max(E.wars[w][2], r[2]), new Set([P.names[n][0]]))).join('');
+    }
+  } else if (sel.type === 'cap') {
+    const c = CAPS[sel.id], ns = namesForQ(c[5]);
+    const n = ns.find((m) => spanByName[m][0] <= c[4] && spanByName[m][1] >= c[3]) ?? ns[0];
+    h += `<div class="kicker"><span class="dot cap"></span>Capital, ${ylinks(c[3], c[4])}</div><div class="sheet-title">${esc(c[0])}</div>`;
+    if (n != null) h += `<div class="sheet-sub">Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a></div>`;
+    sel.wiki ||= wikiTitle({ q: c[6] || null, name: c[0] });
+    h += `<div data-wiki="cap:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'cap:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
+    const all = capsByQ.get(c[5]) || [];
+    if (all.length > 1) h += `<div class="sec">Capitals of ${n != null ? esc(P.names[n][0]) : 'this state'}</div>` + all.map((i) => itemHTML({ act: 'cap:' + i, color: '#fff', t1: CAPS[i][0], yr: span(CAPS[i][3], CAPS[i][4]), cls: i === sel.id ? 'now' : '' })).join('');
+  } else if (sel.type === 'road') {
+    const p = sel.p;
+    h += `<div class="kicker"><span class="dot road"></span>Roman ${p.t === 1 ? 'main' : 'secondary'} road</div><div class="sheet-title">${esc((p.n || 'Unnamed road').replace(/\s*-\s*/g, ' – '))}</div>`;
+    h += `<div class="sheet-sub">${p.c === 1 ? 'Course known for certain' : p.c === 3 ? 'Course hypothetical' : 'Course conjectured from sources and terrain'}${p.b ? `; built under ${esc(p.b)}` : ''}</div>`;
+    h += `<div class="muted">Shown from ${ylink(p.y)}, when ${p.y <= -312 ? 'the first great road, the Via Appia, was begun' : 'Rome held the ground it crosses on this map'}. The network is reconstructed as it stood around AD 150 by <i>Itiner-e</i> (de Soto, Pažout, Brughmans et al., 2025, CC BY 4.0).</div>`;
+    h += `<a class="wlink" href="https://itiner-e.org" target="_blank" rel="noopener">Explore on Itiner-e ›</a>`;
   } else if (sel.type === 'war') {
     const W = E.wars[sel.id];
     const yy = Math.max(W[2], Math.min(W[3], y));
@@ -1180,6 +1234,9 @@ function selLabel(s) {
   if (s.type === 'city') return CITIES[s.id][0];
   if (s.type === 'anc') return ANC[s.id][0];
   if (s.type === 'year') return 'The world in ' + yStr(s.year || S.year);
+  if (s.type === 'ruler') return RUL?.p[s.q]?.[s.i]?.[0] || 'Ruler';
+  if (s.type === 'cap') return CAPS?.[s.id]?.[0] || 'Capital';
+  if (s.type === 'road') return s.p.n || 'Roman road';
   return '';
 }
 function select(sel, opts = {}) {
@@ -1189,6 +1246,7 @@ function select(sel, opts = {}) {
   }
   if (sel.type === 'year') sel.year = S.year;
   S.sel = sel;
+  refreshCapitals();
   $('#btn-year').classList.toggle('on', sel?.type === 'year');
   setEventVisibility();
   renderSel();
@@ -1244,6 +1302,18 @@ function doAct(act) {
     select({ type: 'rel', id: i });
   } else if (k === 'name') {
     selectName(i);
+  } else if (k === 'goto') {
+    const [m, yy] = v.split(':').map(Number); stopPlay(); setYear(yy); applyYear(true); selectName(m);
+  } else if (k === 'ruler') {
+    const [q, ii] = v.split(':'), r = RUL?.p[q]?.[+ii]; if (!r) return;
+    if (S.year < r[2] || S.year > r[3]) { stopPlay(); setYear(r[2]); applyYear(true); }
+    const n = S.sel?.type === 'polity' || S.sel?.type === 'ruler' ? S.sel.n : (namesForQ(q).find((m) => spanByName[m][0] <= r[3] && spanByName[m][1] >= r[2]) ?? namesForQ(q)[0]);
+    select({ type: 'ruler', q, i: +ii, id: v, n });
+  } else if (k === 'cap') {
+    const c = CAPS[i]; if (S.year < c[3] || S.year > c[4]) { stopPlay(); setYear(c[3]); applyYear(true); }
+    select({ type: 'cap', id: i }, { fly: [c[1], c[2]], zoom: Math.max(3.5, map.getZoom()) });
+  } else if (k === 'open') {
+    S.sel.open = { ...(S.sel.open || {}), [v]: true }; renderSel(true);
   } else if (k === 'year') {
     stopPlay(); setYear(i); applyYear(true);
   }
@@ -1269,13 +1339,15 @@ map.on('click', (e) => {
     const pr = pick.properties;
     if (pick.layer.id === 'city-dot') return select({ type: 'city', id: pr.c });
     if (pick.layer.id === 'anc-dot') return select({ type: 'anc', id: pr.a });
+    if (pick.layer.id === 'cap-dot') return select({ type: 'cap', id: pr.i });
+    if (pick.layer.id.startsWith('road-')) return select({ type: 'road', id: 'r' + pr.y + pr.n, p: pr });
     if (pick.layer.id === 'battle') return doAct('battle:' + pr.b);
     if (pick.layer.id === 'kev') return select({ type: 'event', id: pr.e });
     if (pick.layer.id.startsWith('treaty')) return doAct('treaty:' + pr.t);
     return select({ type: 'war', id: pr.w });
   };
   // 1. points (generous box) 2. geography labels 3. lines (tight box) 4. countries
-  const ptLayers = ['kev', 'battle', 'treaty-pt', 'hub', 'city-dot', 'anc-dot'].filter(has);
+  const ptLayers = ['kev', 'battle', 'treaty-pt', 'hub', 'cap-dot', 'city-dot', 'anc-dot'].filter(has);
   const pts = ptLayers.length ? map.queryRenderedFeatures(box, { layers: ptLayers }) : [];
   const pick = pts.find((f) => !f.properties.dim) || pts[0];
   if (pick) return openEvent(pick);
@@ -1289,7 +1361,7 @@ map.on('click', (e) => {
     const g = lid === 'river-lbl' ? { n: pr.name, c: 'river' } : lid === 'lake-lbl' || lid === 'lakes' ? { n: pr.name, c: 'lake', q: pr.wikidataid } : { n: pr.n, c: pr.c, q: pr.q, e: pr.e };
     if (g.n) return select({ type: 'geo', g, at: [e.lngLat.lng, e.lngLat.lat] });
   }
-  const lnLayers = ['war-line', 'treaty-line'].filter(has);
+  const lnLayers = ['war-line', 'treaty-line', 'road-main', 'road-sec'].filter(has);
   const lns = lnLayers.length ? map.queryRenderedFeatures([[p.x - 5, p.y - 5], [p.x + 5, p.y + 5]], { layers: lnLayers }) : [];
   const ln = lns.find((f) => !f.properties.dim) || lns[0];
   if (ln) return openEvent(ln);
@@ -1577,6 +1649,8 @@ document.querySelectorAll('#layers input').forEach((inp) => {
     if (map.getLayer('rivers')) map.setLayoutProperty('rivers', 'visibility', S.layers.rivers ? 'visible' : 'none');
     setGeoVisibility();
     setPlacesVisibility();
+    for (const id of ['cap-dot', 'cap-sel', 'cap-lbl']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', S.layers.capitals ? 'visible' : 'none');
+    refreshRoads(); refreshPop();
     if (inp.dataset.layer === 'saver') map.setPixelRatio(pixelRatioFor());
     if (S.chunk >= 0) showChunks(S.chunk);
     setEventVisibility();
@@ -1625,6 +1699,7 @@ function addPlaceLayers() {
     paint: { 'text-color': '#fff4dc', 'text-halo-color': 'rgba(30,20,4,.85)', 'text-halo-width': 1.2 } }, 'kev-lbl');
 }
 function refreshPlaces() {
+  refreshCapitals(); refreshRoads(); if (S.layers.pop || map.getLayer('pop-a')) refreshPop();
   if (!map.getSource('cities')) return;
   const y = S.year;
   if (CITIES) {
@@ -1660,6 +1735,289 @@ function sparkline(series, y) {
     <div class="spark-axis"><span>${esc(yStr(x0))}</span><span>${esc(yStr(x1))}</span></div>`;
 }
 const fmtPop = (p) => (p >= 1e6 ? (p / 1e6).toFixed(p >= 1e7 ? 0 : 1) + ' million' : p >= 1e3 ? Math.round(p / 1e3) + ',000' : String(Math.round(p)));
+
+/* ---------------- a state through time: rulers & capitals (Wikidata), what came before and
+   after, who held its heartland (computed from the borders), Roman roads (Itiner-e) and
+   population density (HYDE) ---------------- */
+let RUL = null, LIN = null, CAPS = null, capsByQ = new Map();
+const lazy = (u) => { let p = null; return () => (p ||= fetchJSON(u).catch(() => null)); };
+const loadRulers = lazy('data/rulers.json'), loadLineage = lazy('data/lineage.json');
+// true when rulers and lineage are in memory; otherwise starts loading and re-renders after
+function stateData() {
+  if (RUL && LIN) return true;
+  Promise.all([loadRulers(), loadLineage()]).then(([r, l]) => {
+    RUL = r || { t: [], p: {}, s: {} }; LIN = l || { b: {}, a: {}, l: {} };
+    if (S.sel && (S.sel.type === 'polity' || S.sel.type === 'ruler')) renderSel(true);
+  });
+  return false;
+}
+function namesForQ(q) { return (q && nameByQid.get(q)) || []; }
+// A realm and its core territory share a display name ("Kingdom of France"); look both up.
+let byDisplay = new Map();
+const twins = (n) => byDisplay.get(P.names[n][0]) || [n];
+const linGet = (tbl, n) => { for (const m of twins(n)) if (tbl[m]) return tbl[m]; return null; };
+const polColor = (n) => PALETTE[P.rows[firstRow[n]]?.[4] || 0];
+// [ruler, index] pairs within the polity's years
+function rulersOf(n) {
+  const q = P.names[n][2], list = (q && RUL && RUL.p[q]) || [], [f, t] = spanByName[n];
+  return list.map((r, i) => [r, i]).filter(([r]) => r[3] >= f - 1 && r[2] <= t + 1);
+}
+const rulerAt = (rs, y) => { let best = null; for (const x of rs) if (x[0][2] <= y && x[0][3] >= y) best = x; return best; };
+function capitalAt(n, y) {
+  const ix = capsByQ.get(P.names[n][2]) || [];
+  for (const i of ix) if (CAPS[i][3] <= y && CAPS[i][4] >= y) return i;
+  return -1;
+}
+// All recorded wars of a state (and of the realm it names) over its whole existence.
+function lifeWars(n) {
+  if (!E) return [];
+  const qs = new Set(), q = P.names[n][2]; if (q) qs.add(q);
+  const c = realmIndex(n); if (c != null && P.names[c][2]) qs.add(P.names[c][2]);
+  if (!qs.size) return [];
+  const [f, t] = spanByName[n], out = [];
+  for (let i = 0; i < E.wars.length; i++) { const w = E.wars[i]; if (w[2] > t) break; if (w[3] >= f && w[7].some((a) => qs.has(actorQ[a]))) out.push(i); }
+  return out;
+}
+const shortName = (s) => s.replace(/ (of|von|de|di|da) [A-Z].*$/, '');
+const tickStep = (len) => [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => len / s <= 5) || 2000;
+const yShort = (y) => (y < 0 ? `${-y} BC` : String(y));
+
+// The lifeline: a chronological chart of the state — reigns along the top, wars underneath,
+// the current year as a cursor. Drag across it to move through the state's history.
+function lifeline(n, rulers, wars, y) {
+  const [f, t] = spanByName[n], len = t - f + 1;
+  const W = Math.round(Math.max(260, Math.min(640, innerWidth - 12) - 36));
+  const X = (y) => ((y - f) / len) * W;
+  const band = rulers.length ? 18 : 0, top = band ? band + 6 : 2;
+  // wars into lanes
+  const lanes = [], bars = [];
+  for (const w of wars) {
+    const W0 = E.wars[w], x0 = X(Math.max(W0[2], f)), x1 = Math.max(x0 + 2.5, X(Math.min(W0[3], t) + 1));
+    let k = lanes.findIndex((e) => e + 2 < x0);
+    if (k < 0) { if (lanes.length < 6) { k = lanes.length; lanes.push(0); } else k = lanes.indexOf(Math.min(...lanes)); }
+    lanes[k] = Math.max(lanes[k], x1);
+    bars.push(`<g data-w="${w}"${W0[2] <= y && W0[3] >= y ? ' class="on"' : ''} data-a="${W0[2]}" data-b="${W0[3]}"><rect x="${x0.toFixed(1)}" y="${top + k * 7 - 1.5}" width="${(x1 - x0).toFixed(1)}" height="7" fill="transparent"/><rect class="wb" x="${x0.toFixed(1)}" y="${top + k * 7}" width="${(x1 - x0).toFixed(1)}" height="4" rx="1"/></g>`);
+  }
+  const axis = top + Math.max(1, lanes.length) * 7 + 3, H = axis + 15;
+  let cells = '';
+  rulers.forEach(([r], j) => {
+    const x0 = X(Math.max(r[2], f)), x1 = Math.max(x0 + 1, X(Math.min(r[3], t) + 1)), nm = shortName(r[0]);
+    cells += `<rect class="rc${j % 2}" x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="${band}"/>`;
+    if (x1 - x0 > nm.length * 5.3 + 8) cells += `<text x="${((x0 + x1) / 2).toFixed(1)}" y="12.5">${esc(nm)}</text>`;
+  });
+  const st = tickStep(len); let ticks = '';
+  for (let y = Math.ceil(f / st) * st; y <= t; y += st) {
+    const x = X(y); if (x < 18 || x > W - 18) continue;
+    ticks += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${axis - 3}" y2="${axis}"/><text x="${x.toFixed(1)}" y="${axis + 12}">${yShort(y === 0 ? 1 : y)}</text>`;
+  }
+  return `<div class="life" data-n="${n}" data-f="${f}" data-t="${t}" data-w="${W}">
+    <svg viewBox="0 -2 ${W} ${H + 2}" preserveAspectRatio="none" style="aspect-ratio:${W}/${H + 2}">
+      ${cells}${bars.join('')}
+      <line class="ax" x1="0" x2="${W}" y1="${axis}" y2="${axis}"/>${ticks}
+      <text class="end" x="0" y="${axis + 12}" text-anchor="start">${yShort(f)}</text><text class="end" x="${W}" y="${axis + 12}" text-anchor="end">${yShort(t)}</text>
+      <g class="cur${y < f || y > t ? ' out' : ''}" transform="translate(${(((Math.max(f, Math.min(t, y)) - f + 0.5) / len) * W).toFixed(1)},0)"><line y1="-2" y2="${axis}"/><path d="M-4,-2 L4,-2 L0,3 Z"/></g>
+    </svg></div>`;
+}
+function lifeCursor(el, y) {
+  const f = +el.dataset.f, t = +el.dataset.t, W = +el.dataset.w;
+  const cy = Math.max(f, Math.min(t, y)), x = ((cy - f + 0.5) / (t - f + 1)) * W;
+  const g = el.querySelector('.cur'); g.setAttribute('transform', `translate(${x.toFixed(1)},0)`); g.classList.toggle('out', y < f || y > t);
+  for (const b of el.querySelectorAll('[data-w]')) b.classList.toggle('on', +b.dataset.a <= y && +b.dataset.b >= y);
+}
+// The line under the title: who ruled, from where, that year.
+function lifeCaption(n, y) {
+  const [f, t] = spanByName[n];
+  if (y < f || y > t) return `Not on the map in ${esc(yStr(y))} — ${y < f ? 'appears' : 'last mapped'} in ${ylink(y < f ? f : t)}`;
+  const parts = [];
+  const r = RUL ? rulerAt(rulersOf(n), y) : null;
+  if (r) parts.push(`<a href="#" data-act="ruler:${P.names[n][2]}:${r[1]}">${esc(r[0][0])}</a>`);
+  const c = CAPS ? capitalAt(n, y) : -1;
+  if (c >= 0) parts.push(`capital <a href="#" data-act="cap:${c}">${esc(CAPS[c][0])}</a>`);
+  const mem = polityRowsNow(n).map((i) => P.rows[i][8]).find((m) => m >= 0);
+  if (mem != null && P.names[mem][0] !== P.names[n][0]) parts.push(`part of <a href="#" data-act="name:${mem}">${esc(P.names[mem][0])}</a>`);
+  return `<b>${esc(yStr(y))}</b>${parts.length ? ' — ' + parts.join('; ') : ''}`;
+}
+// Predecessors / successors: shapes that held its land the year before / after (computed
+// from the borders), plus "replaces" / "replaced by" recorded on Wikidata.
+function succession(n) {
+  const nm = P.names[n][0], [f, t] = spanByName[n], q = P.names[n][2];
+  const pre = new Map(), suc = new Map();
+  for (const [m, s] of linGet(LIN.b, n) || []) if (P.names[m][0] !== nm) pre.set(m, s);
+  for (const [m, s] of linGet(LIN.a, n) || []) if (P.names[m][0] !== nm) suc.set(m, s);
+  const ws = q && RUL.s[q];
+  const pick = (qq, before) => {
+    const c = namesForQ(qq).filter((m) => P.names[m][0] !== nm);
+    if (!c.length) return null;
+    return c.reduce((a, b) => (before ? Math.abs(spanByName[b][1] - f) < Math.abs(spanByName[a][1] - f) : Math.abs(spanByName[b][0] - t) < Math.abs(spanByName[a][0] - t)) ? b : a);
+  };
+  if (ws) {
+    for (const qq of ws[0]) { const m = pick(qq, true); if (m != null && !pre.has(m) && spanByName[m][0] < f) pre.set(m, 0); }
+    for (const qq of ws[1]) { const m = pick(qq, false); if (m != null && !suc.has(m) && spanByName[m][1] > t) suc.set(m, 0); }
+  }
+  const chip = (m, y) => `<button class="chip" data-act="goto:${m}:${y}"><i style="background:${polColor(m)}"></i>${esc(P.names[m][0])} <span class="cy">${esc(span(spanByName[m][0], spanByName[m][1]))}</span></button>`;
+  const clampTo = (m, y) => Math.max(spanByName[m][0], Math.min(spanByName[m][1], y));
+  let h = '';
+  if (pre.size) h += `<div class="succ"><span class="lbl">Preceded by</span>${[...pre.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, f - 1))).join('')}</div>`;
+  if (suc.size && t < MAX_Y) h += `<div class="succ"><span class="lbl">Succeeded by</span>${[...suc.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, t + 1))).join('')}</div>`;
+  return h;
+}
+// A long list shows a window around "now" until the reader asks for all of it.
+function windowed(key, list, nowIdx, render, label, size = 8) {
+  const open = S.sel.open?.[key];
+  if (open || list.length <= size + 2) return list.map(render).join('');
+  const c = Math.max(0, nowIdx < 0 ? 0 : nowIdx);
+  let a = Math.max(0, c - Math.floor(size / 2)); const b = Math.min(list.length, a + size); a = Math.max(0, b - size);
+  return (a > 0 ? `<button class="more up" data-act="open:${key}">${a} earlier ›</button>` : '') + list.slice(a, b).map((x, i) => render(x, a + i)).join('')
+    + (b < list.length ? `<button class="more" data-act="open:${key}">${list.length - b} later — ${label} ›</button>` : '');
+}
+function politySections(n, y) {
+  const ready = stateData();
+  const q = P.names[n][2], nm = P.names[n][0];
+  let top = '', rest = '';
+  if (!ready) return { top: `<div class="empty">Loading rulers and history…</div>`, rest: '' };
+  const rulers = rulersOf(n), wars = lifeWars(n);
+  top += lifeline(n, rulers, wars, y);
+  top += succession(n);
+  if (rulers.length) {
+    const now = rulers.findIndex(([r]) => r[2] <= y && r[3] >= y), near = now >= 0 ? now : rulers.findIndex(([r]) => r[2] > y);
+    rest += `<div class="sec">Rulers <span class="cnt">${rulers.length}</span></div>` + windowed('rulers', rulers, near < 0 ? rulers.length - 1 : near,
+      ([r, i], j) => itemHTML({ act: `ruler:${q}:${i}`, color: polColor(n), t1: r[0], yr: span(r[2], r[3]), cls: j === now ? 'now' : '' }), `all ${rulers.length} rulers`);
+  }
+  if (wars.length) {
+    const self = new Set([nm]);
+    const near = wars.findIndex((w) => E.wars[w][3] >= y);
+    rest += `<div class="sec">Wars in its history <span class="cnt">${wars.length}</span></div>` + windowed('wars', wars, near < 0 ? wars.length - 1 : near,
+      (w) => warItem(w, Math.max(E.wars[w][2], Math.min(E.wars[w][3], y)), self, E.wars[w][2] <= y && E.wars[w][3] >= y ? 'now' : ''), `all ${wars.length} wars`);
+  }
+  const lin = linGet(LIN.l, n);
+  if (lin && lin.length > 1) {
+    const now = lin.findIndex((e) => e[1] <= y && e[2] >= y);
+    const capHere = CAPS ? capitalAt(n, Math.max(spanByName[n][0], Math.min(spanByName[n][1], y))) : -1;
+    rest += `<div class="sec">This land through time</div><div class="muted note">Who held the heart of ${esc(nm)}${capHere >= 0 ? '' : ''}, from the earliest mapped years to today.</div>`
+      + windowed('land', lin, now < 0 ? lin.findIndex((e) => e[0] === n) : now, (e, j) => itemHTML({ act: `goto:${e[0]}:${Math.max(e[1], Math.min(e[2], y))}`, color: polColor(e[0]),
+        t1: P.names[e[0]][0], t2: e[3] >= 0 && P.names[e[3]][0] !== P.names[e[0]][0] ? 'part of ' + P.names[e[3]][0] : '', yr: span(e[1], e[2]),
+        cls: (P.names[e[0]][0] === nm ? 'self' : '') + (j === now ? ' now' : '') }), 'to the present', 10);
+  }
+  return { top, rest };
+}
+
+/* lifeline gestures: drag to move through the years, tap a war to open it */
+$('#sheet-body').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.life'); if (!el || e.button > 0) return;
+  const svg = el.querySelector('svg'), box = svg.getBoundingClientRect();
+  const f = +el.dataset.f, t = +el.dataset.t;
+  const yAt = (cx) => clampY(fixZero(Math.floor(f + Math.max(0, Math.min(0.9999, (cx - box.left) / box.width)) * (t - f + 1))));
+  const x0 = e.clientX, y0 = e.clientY; let moved = false, dead = false;
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  S.lifeDrag = true;
+  const n = +el.dataset.n, cap = $('#sheet-body .life-cap');
+  const mv = (ev) => {
+    if (dead) return;
+    if (!moved) {
+      if (Math.abs(ev.clientY - y0) > 9 && Math.abs(ev.clientY - y0) > Math.abs(ev.clientX - x0)) { dead = true; return; } // a vertical swipe belongs to the sheet
+      if (Math.abs(ev.clientX - x0) < 5) return;
+      moved = true; stopPlay(); S.dragging = true; el.classList.add('drag');
+    }
+    const y = yAt(ev.clientX);
+    if (y !== S.year) { setYear(y); lifeCursor(el, y); if (cap) cap.innerHTML = lifeCaption(n, y); }
+  };
+  const done = (ev, cancelled) => {
+    el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', cancel);
+    S.lifeDrag = false; el.classList.remove('drag');
+    if (moved) { S.dragging = false; applyYear(true); renderSel(true); return; }
+    if (cancelled || dead) return;
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('[data-w]');
+    if (hit && el.contains(hit)) return doAct('war:' + hit.dataset.w);
+    stopPlay(); setYear(yAt(ev.clientX)); applyYear(true); renderSel(true);
+  };
+  const up = (ev) => done(ev, false), cancel = (ev) => done(ev, true);
+  el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', cancel);
+});
+
+/* ---- capitals on the map ---- */
+function addCapitalLayers() {
+  map.addSource('capitals', { type: 'geojson', data: FC([]) });
+  const v = S.layers.capitals ? 'visible' : 'none';
+  map.addLayer({ id: 'cap-dot', type: 'circle', source: 'capitals', minzoom: 1.6, layout: { visibility: v },
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1.6, 2.2, 5, 4], 'circle-color': '#fff', 'circle-stroke-color': '#11171a', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1.6, 1.6, 5, 2.4] } }, 'kev-glow');
+  map.addLayer({ id: 'cap-sel', type: 'circle', source: 'capitals', layout: { visibility: v }, filter: ['==', ['get', 's'], ''],
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 5, 8], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }, 'kev-glow');
+  map.addLayer({ id: 'cap-lbl', type: 'symbol', source: 'capitals', minzoom: 3.6, layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'],
+    'text-size': 11.5, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8 },
+    paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(10,14,18,.9)', 'text-halo-width': 1.3 } }, 'kev-lbl');
+  fetchJSON('data/capitals.json').then((d) => {
+    CAPS = d.c; capsByQ = new Map();
+    CAPS.forEach((c, i) => { let a = capsByQ.get(c[5]); if (!a) capsByQ.set(c[5], (a = [])); a.push(i); });
+    map.getSource('capitals').setData(FC(CAPS.map((c, i) => pt([c[1], c[2]], { i, f: c[3], t: c[4], s: c[5], nm: c[0] }))));
+    refreshCapitals();
+    if (S.sel?.type === 'polity') renderSel(true);
+  }).catch(() => {});
+}
+function refreshCapitals() {
+  if (!map.getLayer('cap-dot')) return;
+  const y = S.year, inYear = ['all', ['<=', ['get', 'f'], y], ['>=', ['get', 't'], y]];
+  map.setFilter('cap-dot', inYear);
+  map.setFilter('cap-lbl', inYear);
+  const q = S.sel?.type === 'polity' ? P.names[S.sel.n][2] || '' : S.sel?.type === 'cap' && CAPS ? CAPS[S.sel.id][5] : S.sel?.type === 'ruler' ? S.sel.q : '';
+  map.setFilter('cap-sel', ['all', inYear, ['==', ['get', 's'], q || '—']]);
+}
+
+/* ---- Roman roads ---- */
+let roadsState = null; // null | 'loading' | 'ok' | 'missing'
+const ROAD_Y = [-320, 1500];
+function roadsWanted() { return S.layers.roads && S.year >= ROAD_Y[0] && S.year <= ROAD_Y[1]; }
+function ensureRoads() {
+  if (!roadsWanted() || roadsState) return;
+  roadsState = 'loading';
+  fetchJSON('data/roads/roads.json').then((d) => {
+    roadsState = 'ok';
+    map.addSource('roads', { type: 'geojson', data: d, tolerance: 0.6 });
+    const base = { type: 'line', source: 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' } };
+    map.addLayer({ ...base, id: 'road-sec', minzoom: 3.2, filter: ['==', ['get', 't'], 2], paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 3.2, 0.5, 7, 1.6], 'line-opacity': 0.6 } }, 'z-line');
+    map.addLayer({ ...base, id: 'road-main', filter: ['==', ['get', 't'], 1], paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 4, 1.3, 7, 2.6], 'line-opacity': 0.85 } }, 'z-line');
+    styleRoads(); refreshRoads();
+  }).catch(() => { roadsState = 'missing'; });
+}
+function styleRoads() {
+  if (!map.getLayer('road-main')) return;
+  const col = S.layers.base === 'plain' ? '#3b2413' : '#ffe2a8';
+  for (const id of ['road-main', 'road-sec']) map.setPaintProperty(id, 'line-color', col);
+}
+function refreshRoads() {
+  ensureRoads();
+  if (!map.getLayer('road-main')) return;
+  const y = S.year, vis = roadsWanted() ? 'visible' : 'none';
+  const inYear = ['all', ['<=', ['get', 'y'], y], ['>=', ['+', ['get', 'e'], 150], y]];
+  for (const [id, t] of [['road-main', 1], ['road-sec', 2]]) {
+    map.setLayoutProperty(id, 'visibility', vis);
+    if (vis === 'visible') map.setFilter(id, ['all', ['==', ['get', 't'], t], inYear]);
+  }
+}
+
+/* ---- population density (HYDE) ---- */
+let popMeta = null, popFrames = [null, null];
+const loadPop = lazy('data/hyde/meta.json');
+function refreshPop() {
+  const want = S.layers.pop;
+  if (!want) { for (const id of ['pop-a', 'pop-b']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'); return; }
+  if (!popMeta) { loadPop().then((m) => { if (m && m.years?.length) { popMeta = m; refreshPop(); } else toast('Population data isn’t available yet.'); }); return; }
+  const ys = popMeta.years, y = S.year;
+  let i = ys.length - 1; while (i > 0 && ys[i] > y) i--;
+  const a = ys[i], b = ys[Math.min(ys.length - 1, i + 1)];
+  const w = y <= a || a === b ? 0 : Math.min(1, (y - a) / (b - a));
+  const [W, Sth, Ea, N] = popMeta.bounds, coords = [[W, N], [Ea, N], [Ea, Sth], [W, Sth]];
+  const vis = y < ys[0] - 200 ? 'none' : 'visible';
+  [[a, 'pop-a', 1 - w], [b, 'pop-b', w]].forEach(([yr, id, op], k) => {
+    const url = `data/hyde/pop_${yr}.webp`;
+    if (!map.getSource(id)) {
+      map.addSource(id, { type: 'image', url, coordinates: coords });
+      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'z-water');
+    } else if (popFrames[k] !== yr) map.getSource(id).updateImage({ url, coordinates: coords });
+    popFrames[k] = yr;
+    map.setLayoutProperty(id, 'visibility', vis);
+    map.setPaintProperty(id, 'raster-opacity', 0.9 * op);
+  });
+}
 
 /* ---------------- random moment ---------------- */
 function pickWeighted(n, w) {
@@ -1711,13 +2069,12 @@ function buildSearch() {
   }
   if (CITIES) CITIES.forEach((c, i) => items.push({ k: 'c', i, label: c[0], s: norm(c[0]), yr: 'city', w: 1 }));
   if (ANC) ANC.forEach((a, i) => a[6] < 2 && items.push({ k: 'a', i, label: a[0], s: norm(a[0]), yr: span(a[3], a[4]), w: 0.5 }));
-  if (true) {
-  }
+  if (RUL) for (const [q, list] of Object.entries(RUL.p)) list.forEach((r, i) => items.push({ k: 'r', act: `ruler:${q}:${i}`, label: r[0], s: norm(r[0]), yr: span(r[2], r[3]), w: 0.8 }));
   searchIndex = items;
 }
-const ICON = { p: ['◉', '#8fb8ff'], w: ['⚔', COL.war], b: ['✦', COL.battle], t: ['✎', COL.treaty], e: ['★', COL.event], c: ['●', '#ffd98a'], a: ['⌂', '#e8d6ad'] };
+const ICON = { r: ['♔', '#e8d6ad'], p: ['◉', '#8fb8ff'], w: ['⚔', COL.war], b: ['✦', COL.battle], t: ['✎', COL.treaty], e: ['★', COL.event], c: ['●', '#ffd98a'], a: ['⌂', '#e8d6ad'] };
 function runSearch(q) {
-  if (!searchIndex || (E && !searchIndex.some((x) => x.k === 'w')) || (CITIES && !searchIndex.some((x) => x.k === 'c')) || (ANC && !searchIndex.some((x) => x.k === 'a'))) buildSearch();
+  if (!searchIndex || (RUL && !searchIndex.some((x) => x.k === 'r')) || (E && !searchIndex.some((x) => x.k === 'w')) || (CITIES && !searchIndex.some((x) => x.k === 'c')) || (ANC && !searchIndex.some((x) => x.k === 'a'))) buildSearch();
   q = norm(q.trim());
   const out = $('#results');
   if (!q) { out.innerHTML = '<div class="empty" style="padding:14px 0">Try “Mongol”, “Hastings”, “Westphalia” or “Ottoman”.</div>'; return; }
@@ -1729,11 +2086,11 @@ function runSearch(q) {
   res.sort((a, b) => b[1] - a[1]);
   out.innerHTML = res.slice(0, 50).map(([it]) => {
     const [ic, col] = ICON[it.k];
-    const act = it.k === 'p' ? 'name:' + it.n : ({ w: 'war:', b: 'battle:', t: 'treaty:', e: 'event:', c: 'city:', a: 'anc:' })[it.k] + it.i;
+    const act = it.act || it.k === 'p' ? it.act || 'name:' + it.n : ({ w: 'war:', b: 'battle:', t: 'treaty:', e: 'event:', c: 'city:', a: 'anc:' })[it.k] + it.i;
     return itemHTML({ act, icon: ic, color: col, t1: it.label, yr: it.yr });
   }).join('') || '<div class="empty" style="padding:14px 0">No matches.</div>';
 }
-$('#btn-search').onclick = () => { $('#search').hidden = false; $('#q').value = ''; runSearch(''); setTimeout(() => $('#q').focus(), 50); };
+$('#btn-search').onclick = () => { if (!P) return; stateData(); loadRulers().then((r) => { if (r && !RUL) { RUL = r; } if ($('#q').value) runSearch($('#q').value); }); $('#search').hidden = false; $('#q').value = ''; runSearch(''); setTimeout(() => $('#q').focus(), 50); };
 $('#scancel').onclick = () => ($('#search').hidden = true);
 let sq = null;
 $('#q').addEventListener('input', (e) => { clearTimeout(sq); sq = setTimeout(() => runSearch(e.target.value), 80); });
@@ -1763,4 +2120,4 @@ function layoutVars() {
 new ResizeObserver(layoutVars).observe($('#panel'));
 new MutationObserver(layoutVars).observe(sheetEl, { attributes: true, attributeFilter: ['class', 'hidden'] });
 
-window.orbis = { map, S, setYear }; // handy for debugging
+window.orbis = { map, S, setYear, doAct, selectName, get P() { return P; } }; // handy for debugging
