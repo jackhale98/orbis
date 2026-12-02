@@ -1,0 +1,15 @@
+{
+  "borders": [
+    {
+      "id": "cliopatria",
+      "title": "Cliopatria — Seshat Global History Databank",
+      "license": "CC BY 4.0",
+      "homepage": "https://github.com/Seshat-Global-History-Databank/cliopatria",
+      "path": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06bb4cce4f4834a057efbd23d4453619256/cliopatria.geojson.zip",
+      "priority": 0
+    }
+  ],
+  "events": [
+    { "id": "wikidata", "title": "Wikidata", "license": "CC0", "homepage": "https://www.wikidata.org" }
+  ]
+}

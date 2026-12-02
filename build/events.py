@@ -15,7 +15,7 @@ EP = 'https://query.wikidata.org/sparql'
 UA = 'OrbisAtlasBuilder/1.0 (https://github.com/jackhale98/orbis)'
 
 
-def sparql(q, tries=6):
+def sparql(q, tries=4):
     data = urllib.parse.urlencode({'query': q, 'format': 'json'}).encode()
     for k in range(tries):
         try:
@@ -57,6 +57,15 @@ def val(b, k):
 WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495'
 BATTLE_CLASSES = 'wd:Q178561 wd:Q188055 wd:Q1261499 wd:Q4688003'
 TREATY_CLASSES = 'wd:Q131569 wd:Q625298 wd:Q1964131 wd:Q878249'
+# Key historical events (non-war), grouped into the kinds the app can filter by.
+# min = minimum Wikipedia sitelinks, so only well-known events make the cut.
+EVENT_GROUPS = {
+    'revolution': ('wd:Q10931 wd:Q45382 wd:Q1006311', 8),          # revolutions, coups, wars of succession (if not wars)
+    'disaster': ('wd:Q7944 wd:Q7692360 wd:Q8065 wd:Q168247', 10),   # earthquakes, eruptions, natural disasters, famines
+    'epidemic': ('wd:Q44512 wd:Q12184 wd:Q2723958', 6),             # epidemics, pandemics, plague outbreaks
+    'exploration': ('wd:Q2401485 wd:Q170584', 6),                   # expeditions, voyages
+    'event': ('wd:Q13418847 wd:Q209715 wd:Q1656682', 12),          # historical events, coronations, events
+}
 
 ITEM_BLOCK = '''
   OPTIONAL {{ ?x wdt:P580 ?s1 }} OPTIONAL {{ ?x wdt:P585 ?s2 }} OPTIONAL {{ ?x wdt:P571 ?s3 }}
@@ -109,121 +118,218 @@ def links(classes, pattern):
     return m
 
 
-print('wars…', flush=True)
-wars = items(WAR_CLASSES)
-print(' ', len(wars), flush=True)
-wp = links(WAR_CLASSES, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
-print('  participants for', len(wp), flush=True)
+def fetch():
+    print('wars…', flush=True)
+    wars = items(WAR_CLASSES)
+    print(' ', len(wars), flush=True)
+    wp = links(WAR_CLASSES, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
+    print('  participants for', len(wp), flush=True)
 
-print('battles…', flush=True)
-battles = items(BATTLE_CLASSES, 'OPTIONAL { ?x wdt:P361 ?y }')
-print(' ', len(battles), flush=True)
-bp = links(BATTLE_CLASSES, '{ ?x wdt:P710 ?p }')
+    print('battles…', flush=True)
+    battles = items(BATTLE_CLASSES, 'OPTIONAL { ?x wdt:P361 ?y }')
+    print(' ', len(battles), flush=True)
+    bp = links(BATTLE_CLASSES, '{ ?x wdt:P710 ?p }')
 
-print('treaties…', flush=True)
-treaties = items(TREATY_CLASSES)
-print(' ', len(treaties), flush=True)
-tp = links(TREATY_CLASSES, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
+    print('treaties…', flush=True)
+    treaties = items(TREATY_CLASSES)
+    print(' ', len(treaties), flush=True)
+    tp = links(TREATY_CLASSES, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
 
-# Battles that are "part of" a war inherit its participants when they have none.
-for b in battles.values():
-    if b['id'] not in bp:
+    events, ep = {}, {}
+    for kind, (classes, min_sl) in EVENT_GROUPS.items():
+        print(f'events: {kind}…', flush=True)
+        try:
+            got = items(classes)
+            links_ = links(classes, '{ ?x wdt:P710 ?p }')
+        except SystemExit:
+            print('  skipped (query failed)', flush=True); continue
+        n = 0
+        for k, o in got.items():
+            if k in wars or k in battles or k in treaties or o['sl'] < min_sl or not o['c']:
+                continue
+            o['kind'] = kind; events[k] = o; n += 1
+            if k in links_:
+                ep[k] = links_[k]
+        print(' ', n, flush=True)
+    return wars, wp, battles, bp, treaties, tp, events, ep
+
+
+def derive(wars, wp, battles, bp):
+    # Battles that are "part of" a war inherit its participants when they have none.
+    for b in battles.values():
+        if b['id'] not in bp:
+            for y in b['y']:
+                if y in wp:
+                    bp[b['id']] = set(wp[y]); break
+
+    # Wars without a start year but with dated battles get their span from battles.
+    war_battles = defaultdict(list)
+    for b in battles.values():
         for y in b['y']:
-            if y in wp:
-                bp[b['id']] = set(wp[y]); break
-
-# Wars without a start year but with dated battles get their span from battles.
-war_battles = defaultdict(list)
-for b in battles.values():
-    for y in b['y']:
-        if y in wars:
-            war_battles[y].append(b)
-for w in wars.values():
-    bs = [b['s'] for b in war_battles[w['id']] if b['s'] is not None]
-    if w['s'] is None and bs:
-        w['s'] = min(bs)
-    if w['e'] is None and bs:
-        w['e'] = max(bs)
-    if w['c'] is None:
-        pts = [b['c'] for b in war_battles[w['id']] if b['c']]
-        if pts:
-            w['c'] = (round(sum(p[0] for p in pts) / len(pts), 3), round(sum(p[1] for p in pts) / len(pts), 3))
-
-# ---------- actors: coordinates + labels for every participant ----------
-actors_ids = set()
-for m in (wp, bp, tp):
-    for s in m.values():
-        actors_ids |= s
-print('actors…', len(actors_ids), flush=True)
-actors = {}
-ids = sorted(actors_ids)
-for i in range(0, len(ids), 400):
-    chunk = ' '.join('wd:' + x for x in ids[i:i + 400])
-    q = f'''SELECT ?x ?lab ?c ?cc ?hc ?s ?e WHERE {{
-  VALUES ?x {{ {chunk} }}
-  OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
-  OPTIONAL {{ ?x wdt:P625 ?c }}
-  OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
-  OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
-  OPTIONAL {{ ?x wdt:P571 ?s }} OPTIONAL {{ ?x wdt:P576 ?e }}
-}}'''
-    for b in sparql(q):
-        x = qid(b['x']['value'])
-        a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None})
-        a['lab'] = a['lab'] or val(b, 'lab')
-        a['cap'] = a['cap'] or point(val(b, 'cc')) or point(val(b, 'hc'))
-        a['c'] = a['c'] or point(val(b, 'c'))
-    time.sleep(1)
+            if y in wars:
+                war_battles[y].append(b)
+    for w in wars.values():
+        bs = [b['s'] for b in war_battles[w['id']] if b['s'] is not None]
+        if w['s'] is None and bs:
+            w['s'] = min(bs)
+        if w['e'] is None and bs:
+            w['e'] = max(bs)
+        if w['c'] is None:
+            pts = [b['c'] for b in war_battles[w['id']] if b['c']]
+            if pts:
+                w['c'] = (round(sum(p[0] for p in pts) / len(pts), 3), round(sum(p[1] for p in pts) / len(pts), 3))
 
 
-# ---------- write compact JSON ----------
-def label(o):
-    return o['title'] or o['lab'] or o['id']
 
 
-def keep(o):
-    return o['s'] is not None and o['s'] <= 2026
+extra_events, extra_ep = {}, {}
 
 
-actor_list = sorted(actors)
-aidx = {a: i for i, a in enumerate(actor_list)}
+def merge_extras(wars, wp, battles, bp, treaties, tp, actors, folder=os.path.join(ROOT, 'sources', 'events')):
+    """Merge hand-made/other datasets (see build/SOURCES.md). Mutates the dicts; returns credits."""
+    credits = []
+    if not os.path.isdir(folder):
+        return credits
+    for fn in sorted(os.listdir(folder)):
+        if not fn.endswith('.json'):
+            continue
+        d = json.load(open(os.path.join(folder, fn), encoding='utf-8'))
+        sid = d.get('id', fn[:-5])
+        credits.append({k: d.get(k, '') for k in ('id', 'title', 'license', 'homepage')})
+
+        def parts(lst):
+            out = set()
+            for x in lst or []:
+                if isinstance(x, str):
+                    out.add(x)
+                else:
+                    aid = 'x:' + x['name']
+                    actors.setdefault(aid, {'lab': x['name'], 'c': None, 'cap': None})
+                    if x.get('lon') is not None:
+                        actors[aid]['c'] = (round(x['lon'], 3), round(x['lat'], 3))
+                    out.add(aid)
+            return out
+
+        def item(o, kind, k):
+            iid = o.get('id') or f"{sid}:{kind}:{k}"
+            s0 = o.get('start', o.get('year'))
+            e0 = o.get('end', s0)
+            c = (round(o['lon'], 3), round(o['lat'], 3)) if o.get('lon') is not None else None
+            return iid, {'id': iid, 's': int(s0), 'e': int(e0), 'c': c, 'sl': int(o.get('importance', 25)),
+                         'lab': o['title'], 'title': o.get('wikipedia') or o['title'], 'y': set()}
+
+        for k, o in enumerate(d.get('wars', [])):
+            iid, it = item(o, 'war', k); wars[iid] = it; wp[iid] = parts(o.get('participants'))
+        for k, o in enumerate(d.get('battles', [])):
+            iid, it = item(o, 'battle', k)
+            if o.get('war'):
+                it['y'].add(o['war'])
+            battles[iid] = it
+            if o.get('participants'):
+                bp[iid] = parts(o['participants'])
+        for k, o in enumerate(d.get('treaties', [])):
+            iid, it = item(o, 'treaty', k); treaties[iid] = it; tp[iid] = parts(o.get('participants'))
+        for k, o in enumerate(d.get('events', [])):
+            iid, it = item(o, 'event', k); it['kind'] = o.get('kind', 'event'); extra_events[iid] = it
+            if o.get('participants'):
+                extra_ep[iid] = parts(o['participants'])
+        print(f'  merged {fn}: {len(d.get("wars", []))} wars, {len(d.get("battles", []))} battles, {len(d.get("treaties", []))} treaties', flush=True)
+    return credits
 
 
-def refs(s):
-    return sorted(aidx[p] for p in s if p in aidx)
+def fetch_actors(wp, bp, tp, actors, ep=None):
+    # ---------- actors: coordinates + labels for every participant ----------
+    actors_ids = set()
+    for m in (wp, bp, tp, ep or {}):
+        for s in m.values():
+            actors_ids |= s
+    print('actors…', len(actors_ids), flush=True)
+    ids = sorted(x for x in actors_ids if re.match(r'^Q\d+$', x))
+    for i in range(0, len(ids), 400):
+        chunk = ' '.join('wd:' + x for x in ids[i:i + 400])
+        q = f'''SELECT ?x ?lab ?c ?cc ?hc ?s ?e WHERE {{
+      VALUES ?x {{ {chunk} }}
+      OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+      OPTIONAL {{ ?x wdt:P625 ?c }}
+      OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
+      OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
+      OPTIONAL {{ ?x wdt:P571 ?s }} OPTIONAL {{ ?x wdt:P576 ?e }}
+    }}'''
+        for b in sparql(q):
+            x = qid(b['x']['value'])
+            a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None})
+            a['lab'] = a['lab'] or val(b, 'lab')
+            a['cap'] = a['cap'] or point(val(b, 'cc')) or point(val(b, 'hc'))
+            a['c'] = a['c'] or point(val(b, 'c'))
+        time.sleep(1)
 
 
-war_list = sorted((w for w in wars.values() if keep(w) and len(wp.get(w['id'], ())) >= 1),
-                  key=lambda w: w['s'])
-widx = {w['id']: i for i, w in enumerate(war_list)}
-out = {
-    'built': time.strftime('%Y-%m-%d'),
-    'fields': {
-        'actors': ['qid', 'label', 'lon', 'lat'],
-        'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors'],
-        'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors'],
-        'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors'],
-    },
-    'actors': [],
-    'wars': [], 'battles': [], 'treaties': [],
-}
-for a in actor_list:
-    o = actors[a]
-    c = o['cap'] or o['c'] or (None, None)
-    out['actors'].append([a, o['lab'] or a, c[0], c[1]])
-for w in war_list:
-    c = w['c'] or (None, None)
-    e = w['e'] if (w['e'] is not None and w['e'] >= w['s']) else w['s']
-    out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ()))])
-for b in sorted((b for b in battles.values() if keep(b) and b['c']), key=lambda b: b['s']):
-    war = next((widx[y] for y in b['y'] if y in widx), -1)
-    out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ()))])
-for t in sorted((t for t in treaties.values() if keep(t) and len(tp.get(t['id'], ())) >= 2), key=lambda t: t['s']):
-    c = t['c'] or (None, None)
-    out['treaties'].append([t['id'], label(t), t['s'], c[0], c[1], t['sl'], refs(tp.get(t['id'], ()))])
 
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump(out, open(OUT, 'w'), separators=(',', ':'), ensure_ascii=False)
-print('wrote', OUT, os.path.getsize(OUT), 'bytes;',
-      len(out['wars']), 'wars', len(out['battles']), 'battles', len(out['treaties']), 'treaties',
-      len(out['actors']), 'actors', flush=True)
+def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, ep=None):
+    # ---------- write compact JSON ----------
+    def label(o):
+        return o['title'] or o['lab'] or o['id']
+
+
+    def keep(o):
+        return o['s'] is not None and o['s'] <= 2026
+
+
+    actor_list = sorted(actors)
+    aidx = {a: i for i, a in enumerate(actor_list)}
+
+
+    def refs(s):
+        return sorted(aidx[p] for p in s if p in aidx)
+
+
+    war_list = sorted((w for w in wars.values() if keep(w) and len(wp.get(w['id'], ())) >= 1),
+                      key=lambda w: w['s'])
+    widx = {w['id']: i for i, w in enumerate(war_list)}
+    out = {
+        'built': time.strftime('%Y-%m-%d'),
+        'sources': credits,
+        'fields': {
+            'actors': ['qid', 'label', 'lon', 'lat'],
+            'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors'],
+            'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors'],
+            'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors'],
+            'events': ['qid', 'title', 'start', 'end', 'lon', 'lat', 'sitelinks', 'actors', 'kind'],
+        },
+        'events': [],
+        'actors': [],
+        'wars': [], 'battles': [], 'treaties': [],
+    }
+    for a in actor_list:
+        o = actors[a]
+        c = o['cap'] or o['c'] or (None, None)
+        out['actors'].append([a, o['lab'] or a, c[0], c[1]])
+    for w in war_list:
+        c = w['c'] or (None, None)
+        e = w['e'] if (w['e'] is not None and w['e'] >= w['s']) else w['s']
+        out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ()))])
+    for b in sorted((b for b in battles.values() if keep(b) and b['c']), key=lambda b: b['s']):
+        war = next((widx[y] for y in b['y'] if y in widx), -1)
+        out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ()))])
+    for t in sorted((t for t in treaties.values() if keep(t) and len(tp.get(t['id'], ())) >= 2), key=lambda t: t['s']):
+        c = t['c'] or (None, None)
+        out['treaties'].append([t['id'], label(t), t['s'], c[0], c[1], t['sl'], refs(tp.get(t['id'], ()))])
+
+    for e in sorted((e for e in (events or {}).values() if keep(e) and e['c']), key=lambda e: e['s']):
+        end = e['e'] if (e['e'] is not None and e['s'] <= e['e'] <= e['s'] + 30) else e['s']
+        out['events'].append([e['id'], label(e), e['s'], end, e['c'][0], e['c'][1], e['sl'], refs((ep or {}).get(e['id'], ())), e.get('kind', 'event')])
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    json.dump(out, open(OUT, 'w'), separators=(',', ':'), ensure_ascii=False)
+    print('wrote', OUT, os.path.getsize(OUT), 'bytes;',
+          len(out['wars']), 'wars', len(out['battles']), 'battles', len(out['treaties']), 'treaties',
+          len(out['actors']), 'actors', len(out['events']), 'key events', flush=True)
+
+if __name__ == '__main__':
+    wars, wp, battles, bp, treaties, tp, events, ep = fetch()
+    actors = {}
+    credits = [{'id': 'wikidata', 'title': 'Wikidata', 'license': 'CC0', 'homepage': 'https://www.wikidata.org'}]
+    credits += merge_extras(wars, wp, battles, bp, treaties, tp, actors)
+    events.update(extra_events); ep.update(extra_ep)
+    derive(wars, wp, battles, bp)
+    fetch_actors(wp, bp, tp, actors, ep)
+    assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events, ep)

@@ -9,6 +9,7 @@
   --battle: #ffd166;
   --treaty: #5fe3c0;
   --ally: #e9c46a;
+  --event: #c39bff;
   --empire: #f1f3f8;
   --river: #4d86b8;
   --accent: #8fb8ff;
@@ -56,7 +57,8 @@ a { color: var(--accent); }
 .tog input:checked + .sw::after { transform: translateX(16px); }
 .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; }
 .dot.war { background: var(--war); } .dot.battle { background: var(--battle); } .dot.treaty { background: var(--treaty); }
-.dot.ally { background: var(--ally); } .dot.empire { background: transparent; border: 2px solid var(--empire); } .dot.river { background: var(--river); }
+.dot.ally { background: var(--ally); } .dot.empire { background: transparent; border: 2px solid var(--empire); } .dot.river { background: var(--river); } .dot.geo { background: #c9a96a; }
+.fab svg .pip { fill: var(--text); stroke: none; }
 
 /* bottom panel */
 #panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none; display: flex; flex-direction: column; align-items: center; }
@@ -145,3 +147,18 @@ a { color: var(--accent); }
 
 #toast { position: fixed; left: 50%; top: calc(var(--st) + 14px); transform: translateX(-50%); z-index: 30; background: var(--glass-2);
   border: 1px solid var(--line); padding: 8px 14px; border-radius: 14px; font-size: 13.5px; max-width: 80vw; text-align: center; }
+
+#happening .k { color: var(--event); }
+.fchips { display: flex; gap: 6px; overflow-x: auto; margin: 8px -16px 2px; padding: 2px 16px 6px; scrollbar-width: none; }
+.fchips::-webkit-scrollbar { display: none; }
+.fchip { flex: none; font-size: 13.5px; padding: 6px 12px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid var(--line); white-space: nowrap; }
+.fchip span { color: var(--muted); margin-left: 2px; font-variant-numeric: tabular-nums; }
+.fchip.on { background: #4f8cff; border-color: #4f8cff; color: #fff; }
+.fchip.on span { color: rgba(255,255,255,.8); }
+.group { border-top: 1px solid var(--line); padding-bottom: 8px; }
+.group:first-of-type { border-top: 0; }
+.group .item { border-top: 0; padding-bottom: 4px; }
+.group .chips { margin: 0 0 0 20px; }
+button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,255,.16); }
+.chip.ghost { color: var(--muted); }
+.dot.event { background: var(--event); }

@@ -3,7 +3,7 @@ const VERSION = 'orbis-v1';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
-  'data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json',
+  'data/polities.json', 'data/base/land.json', 'data/base/lakes.json', 'data/base/rivers.json', 'data/base/geo.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const DATA = [...Array(13).keys()].map((i) => `data/borders/c${String(i).padStart(2, '0')}.topo.json`).concat(['data/events.json']);

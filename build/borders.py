@@ -1,29 +1,134 @@
 #!/usr/bin/env python3
-"""Build Orbis border data from Cliopatria (Seshat Global History Databank, CC BY 4.0).
+"""Build Orbis border data from one or more sources listed in build/sources.json.
 
-Usage: python3 build/borders.py path/to/cliopatria.geojson
+Usage: python3 build/borders.py            (reads build/sources.json)
 Needs: shapely, and mapshaper on PATH (npm i -g mapshaper) or MAPSHAPER env var.
 
+How sources combine
+  Sources are applied in priority order (lowest first). A higher-priority source
+  "wins" inside its year window and region: lower-priority shapes are cut away
+  there (and kept unchanged outside it), then its own shapes are added. So a
+  detailed atlas of, say, Europe 1789–1815 can replace Cliopatria for just
+  that place and period. See build/SOURCES.md.
+
 Outputs (under data/):
-  polities.json          one row per Cliopatria record + a name table
+  polities.json          one row per record + a name table + source credits
   borders/cNN.topo.json  simplified geometry split into time chunks (TopoJSON)
 """
-import json, os, subprocess, sys, tempfile, math
+import json, os, subprocess, sys, tempfile, math, urllib.request, zipfile, io
 from collections import defaultdict
-from shapely.geometry import shape
-from shapely.ops import polylabel
+from shapely.geometry import shape, mapping
+from shapely.ops import polylabel, unary_union
 from shapely.strtree import STRtree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data')
+CACHE = os.path.join(ROOT, 'build', 'cache')
 MAPSHAPER = os.environ.get('MAPSHAPER', 'mapshaper')
 
 # Era chunks [start, end) — finer where history is denser.
 CHUNKS = [-3400, -500, 0, 500, 800, 1000, 1200, 1400, 1550, 1700, 1800, 1870, 1920, 2025]
 NCOLORS = 10
+DEFAULT_FIELDS = {'name': 'Name', 'from': 'FromYear', 'to': 'ToYear', 'type': 'Type', 'wikipedia': 'Wikipedia',
+                  'wikidata': 'Wikidata', 'memberOf': 'MemberOf', 'components': 'Components'}
 
-src = sys.argv[1]
-feats = json.load(open(src))['features']
+cfg = json.load(open(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build', 'sources.json')))
+
+
+def read_geojson(path_or_url):
+    """Local path (relative to repo) or URL; .zip archives must contain one .geojson."""
+    if path_or_url.startswith('http'):
+        os.makedirs(CACHE, exist_ok=True)
+        local = os.path.join(CACHE, path_or_url.rsplit('/', 1)[-1])
+        if not os.path.exists(local):
+            print('  downloading', path_or_url, flush=True)
+            urllib.request.urlretrieve(path_or_url, local)
+        path_or_url = local
+    path = path_or_url if os.path.isabs(path_or_url) else os.path.join(ROOT, path_or_url)
+    if path.endswith('.zip'):
+        with zipfile.ZipFile(path) as z:
+            name = next(n for n in z.namelist() if n.endswith('.geojson') and not n.startswith('__'))
+            return json.load(io.TextIOWrapper(z.open(name), encoding='utf-8'))['features']
+    return json.load(open(path, encoding='utf-8'))['features']
+
+
+def load_source(src):
+    """Normalise a source into records: dict(name, f, t, type, wiki, qid, member, comp, geom, src)."""
+    fields = {**DEFAULT_FIELDS, **src.get('fields', {})}
+    files = src.get('files') or [{'path': src['path']}]
+    recs = []
+    for fl in files:
+        for ft in read_geojson(fl['path']):
+            p = ft['properties'] or {}
+            g = ft['geometry']
+            name = p.get(fields['name'])
+            if not g or not name:
+                continue
+            f = fl.get('from', p.get(fields['from']))
+            t = fl.get('to', p.get(fields['to']))
+            if f is None or t is None:
+                raise SystemExit(f"{src['id']}: feature '{name}' has no years — set from/to on the file entry")
+            geom = shape(g)
+            if not geom.is_valid:
+                geom = geom.buffer(0)
+            if geom.is_empty or geom.geom_type not in ('Polygon', 'MultiPolygon'):
+                continue
+            recs.append(dict(name=str(name), f=int(f), t=int(t),
+                             type=(p.get(fields['type']) or src.get('type', 'POLITY')).upper(),
+                             wiki=p.get(fields['wikipedia']) or '', qid=p.get(fields['wikidata']) or '',
+                             member=(p.get(fields['memberOf']) or ''), comp=(p.get(fields['components']) or ''),
+                             geom=geom, src=src['id']))
+    return recs
+
+
+sources = sorted(cfg['borders'], key=lambda s: s.get('priority', 0))
+records = []
+credits = []
+for src in sources:
+    print('source', src['id'], flush=True)
+    recs = load_source(src)
+    credits.append({k: src.get(k, '') for k in ('id', 'title', 'license', 'url', 'homepage')})
+    if not records:
+        records = recs
+        print(f'  {len(recs)} records (base)')
+        continue
+    a = src.get('from', min(r['f'] for r in recs))
+    b = src.get('to', max(r['t'] for r in recs))
+    reg = src.get('region', 'auto')
+    if reg == 'world':
+        region = None
+    elif reg == 'auto':
+        region = unary_union([r['geom'] for r in recs]).buffer(0.02)
+    else:
+        region = unary_union([shape(ft['geometry']) for ft in read_geojson(reg)]).buffer(0)
+    kept = []
+    cut = 0
+    for r in records:
+        if r['t'] < a or r['f'] > b:
+            kept.append(r); continue
+        if r['f'] < a:
+            kept.append({**r, 't': a - 1})
+        if r['t'] > b:
+            kept.append({**r, 'f': b + 1})
+        if region is not None:
+            rest = r['geom'].difference(region)
+            if not rest.is_empty and rest.area > 1e-4:
+                if rest.geom_type == 'GeometryCollection':
+                    rest = unary_union([g for g in rest.geoms if g.geom_type in ('Polygon', 'MultiPolygon')])
+                kept.append({**r, 'f': max(r['f'], a), 't': min(r['t'], b), 'geom': rest})
+                continue
+        cut += 1
+    for r in recs:
+        if r['t'] >= a and r['f'] <= b:
+            kept.append({**r, 'f': max(r['f'], a), 't': min(r['t'], b)})
+    records = kept
+    print(f'  {len(recs)} records override {a}..{b} ({reg}); {cut} lower-priority records replaced')
+
+feats = [{'type': 'Feature', 'geometry': mapping(r['geom']),
+          'properties': {'Name': r['name'], 'FromYear': r['f'], 'ToYear': r['t'], 'Type': r['type'], 'Wikipedia': r['wiki'],
+                         'Wikidata': r['qid'], 'MemberOf': r['member'], 'Components': r['comp'], 'Area': r['geom'].area, 'Src': r['src']}}
+         for r in records]
+src_index = {s['id']: i for i, s in enumerate(sources)}
 print('records', len(feats))
 
 # ---------- names, kinds, groups ----------
@@ -40,6 +145,11 @@ def nid(name, wiki, qid):
     if qid and not e[2]: e[2] = qid
     return name_idx[name]
 
+# Area in km² (approx., equal-area scaling by latitude) for label priority.
+def km2(g):
+    lat = g.centroid.y
+    return g.area * (111.32 ** 2) * max(0.05, math.cos(math.radians(lat)))
+
 rows = []
 geoms = []
 for i, f in enumerate(feats):
@@ -47,13 +157,11 @@ for i, f in enumerate(feats):
     kind = 2 if p['Type'] == 'RELATION' else (1 if p['Name'].startswith('(') else 0)
     member = (p.get('MemberOf') or '').split(';')[0].strip()
     group = member if (kind == 0 and member) else p['Name']
-    g = shape(f['geometry']) if f['geometry'] else None
-    if g is not None and not g.is_valid:
-        g = g.buffer(0)
+    g = records[i]['geom']
     geoms.append(g)
     rows.append(dict(i=i, name=p['Name'], n=nid(p['Name'], p.get('Wikipedia'), p.get('Wikidata')),
                      f=p['FromYear'], t=p['ToYear'], k=kind, group=group,
-                     m=(nid(member, '', '') if member else -1), a=int(p['Area'] or 0),
+                     m=(nid(member, '', '') if member else -1), a=int(km2(g)), s=src_index[p['Src']],
                      comp=[nid(c.strip(), '', '') for c in (p.get('Components') or '').split(';') if c.strip()] if kind == 2 else []))
 
 # ---------- label points ----------
@@ -104,9 +212,9 @@ os.makedirs(os.path.join(OUT, 'borders'), exist_ok=True)
 prow = []
 for r in rows:
     lp = r['lp'] or (None, None)
-    prow.append([r['n'], r['f'], r['t'], r['k'], r['c'], lp[0], lp[1], r['a'], r['m']] + ([r['comp']] if r['comp'] else []))
-json.dump({'chunks': CHUNKS,
-           'fields': ['name', 'from', 'to', 'kind', 'color', 'lon', 'lat', 'area', 'member', 'components(relations only)'],
+    prow.append([r['n'], r['f'], r['t'], r['k'], r['c'], lp[0], lp[1], r['a'], r['m'], r['comp'], r['s']])
+json.dump({'chunks': CHUNKS, 'sources': credits,
+           'fields': ['name', 'from', 'to', 'kind', 'color', 'lon', 'lat', 'area', 'member', 'components', 'source'],
            'names': names, 'rows': prow},
           open(os.path.join(OUT, 'polities.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
 

@@ -8,7 +8,9 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 - **Drag the timeline**, tap ‹ › (hold to speed up), swipe sideways on the year, or tap the year to type one.
 - **Tap a country** to see who it was at war with, its alliances and nearby treaties. Tap a territory twice to jump to its empire.
 - **Tap a red war line** to follow that war: participants light up and battles appear as you scrub through it.
-- **Tap the summary under the year** ("3 wars · 2 treaties") for everything happening that year.
+- **Tap the summary under the year** ("3 wars · 2 treaties") to open *The world in…*: ongoing wars, battles, treaties, alliances and key events (revolutions, epidemics, disasters, expeditions), with filter chips that also filter the globe. Tap any country chip to jump to it.
+- **Dice button** takes you to a random war, battle, event or empire.
+- **Geography**: seas, mountain ranges, deserts, basins, plateaus, peaks, rivers and lakes are labelled (toggle in Layers).
 - **Search** empires, wars, battles and treaties.
 
 ## How it's fast
@@ -21,12 +23,16 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 |---|---|---|
 | Borders 3400 BC–2024 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank | CC BY 4.0 (simplified and split by era here) |
 | Wars, battles, treaties | [Wikidata](https://www.wikidata.org) | CC0 |
-| Coastlines, lakes, rivers | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
+| Coastlines, lakes, rivers, seas, ranges, deserts, peaks | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Label font | Open Sans via [openmaptiles/fonts](https://github.com/openmaptiles/fonts) | OFL / Apache 2.0 |
 
 Historic borders are approximate (more so the further back you go), and event coverage is only as good as Wikidata.
 
+## Adding sources
+Better data for a particular period or region can be layered on top: list it in `build/sources.json` with a priority, year window and region, and it replaces Cliopatria only there. Extra wars, battles, treaties and events go in `sources/events/*.json`. See [build/SOURCES.md](build/SOURCES.md).
+
 ## Rebuilding data
 - **Events:** the *Build event data from Wikidata* workflow runs monthly (or run it by hand from the Actions tab). It writes `data/events.json` and redeploys.
-- **Borders:** `python3 build/borders.py cliopatria.geojson` (needs `shapely` and `mapshaper`), then commit `data/`.
+- **Borders:** `python3 build/borders.py` (reads `build/sources.json`; needs `shapely` and `mapshaper`), then commit `data/`.
+- **Geography:** `python3 build/geography.py`.
