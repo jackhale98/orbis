@@ -1133,23 +1133,39 @@ function monthsWithData(y) {
   for (let i = lowerBound(E.events, y, 2); i < E.events.length && E.events[i][2] === y; i++) has[E.events[i][9] || 0]++;
   return has;
 }
+// Month rail: a vertical strip over the left of the globe, shown only for years with
+// month-dated items. Overlaying the map means nothing else moves when it appears.
 let monthsYear = null;
+const rail = $('#monthrail');
+rail.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}">${m}<i></i></button>`).join('');
 function renderMonths() {
-  const el = $('#months'), y = S.year;
+  const y = S.year;
   if (monthsYear !== y) {
     monthsYear = y;
     const has = monthsWithData(y);
-    const any = has.slice(1).some(Boolean);
-    // Always present (so the panel never changes height); dimmed when the year has no months.
-    el.classList.toggle('empty', !any);
-    el.innerHTML = `<button data-m="0">Year</button>` + MONTHS.map((m, i) => `<button data-m="${i + 1}" class="${has[i + 1] ? 'has' : ''}" ${has[i + 1] ? '' : 'disabled'}>${m[0]}<i></i></button>`).join('');
+    rail.classList.toggle('show', has.slice(1).some(Boolean));
+    rail.querySelectorAll('button').forEach((b) => { const m = +b.dataset.m; b.classList.toggle('has', m > 0 && has[m] > 0); });
   }
-  el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.m === S.month));
+  rail.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.m === S.month));
 }
 function setMonth(m) {
+  if (m === S.month) return;
   S.month = m; renderYearLabel(S.year); renderMonths(); refreshInteractions();
 }
-$('#months').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { stopPlay(); setMonth(+b.dataset.m === S.month ? 0 : +b.dataset.m); } });
+(() => {
+  // Tap a month, or slide up and down the rail to scrub through the year.
+  let active = false;
+  const monthAt = (y) => {
+    let best = null, bd = Infinity;
+    for (const b of rail.querySelectorAll('button')) { const r = b.getBoundingClientRect(); const d = Math.abs(y - (r.top + r.height / 2)); if (d < bd) { bd = d; best = b; } }
+    return best ? +best.dataset.m : 0;
+  };
+  const pick = (e) => { const m = monthAt(e.clientY); if (m !== S.month) { setMonth(m); navigator.vibrate?.(4); } };
+  rail.addEventListener('pointerdown', (e) => { e.preventDefault(); active = true; rail.setPointerCapture(e.pointerId); rail.classList.add('drag'); stopPlay(); pick(e); });
+  rail.addEventListener('pointermove', (e) => { if (active) pick(e); });
+  const end = () => { active = false; rail.classList.remove('drag'); };
+  rail.addEventListener('pointerup', end); rail.addEventListener('pointercancel', end);
+})();
 
 // Drag anywhere on the track. Hold still for a moment to switch to fine mode:
 // then every FINE_PX of movement is one year, so you can land on an exact year.
@@ -1396,7 +1412,12 @@ document.addEventListener('keydown', (e) => {
 });
 
 // keep the attribution clear of the bottom panel
-const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--panel-h', $('#panel').offsetHeight + 'px'));
+const ro = new ResizeObserver(() => {
+  const ph = $('#panel').offsetHeight;
+  document.documentElement.style.setProperty('--panel-h', ph + 'px');
+  // Not enough room above the panel (sheet fully open on a small phone): tuck the rail away.
+  rail.classList.toggle('cramped', innerHeight - ph < 330);
+});
 ro.observe($('#panel'));
 
 window.orbis = { map, S, setYear }; // handy for debugging
