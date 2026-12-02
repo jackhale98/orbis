@@ -36,6 +36,7 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 | Satellite map | NASA Blue Marble Next Generation (topography & bathymetry) | Public domain |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Label font | Open Sans via [openmaptiles/fonts](https://github.com/openmaptiles/fonts) | OFL / Apache 2.0 |
+| Text face | Libre Caslon Text (Pablo Impallari) via Fontsource | OFL |
 
 Because the gap-filling data is GPL-3.0, the combined `data/` folder is distributed under GPL-3.0.
 
