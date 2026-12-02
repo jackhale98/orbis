@@ -33,22 +33,48 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-// 'warm': fetch everything for offline use, reporting progress on the message port if given
+// Offline: 'warm' fetches the app and all data (and, if asked, every imagery tile) into the
+// caches, reporting progress on the message port; 'status' reports what is already saved.
+const IMAGERY = ['sat', 'relief'];
+const tileUrls = (k) => { const out = ['tiles/meta.json']; for (let z = 0; z <= 5; z++) for (let x = 0; x < 2 ** z; x++) for (let y = 0; y < 2 ** z; y++) out.push(`tiles/${k}/${z}/${x}/${y}.webp`); return out; };
+async function plan(imagery) {
+  const s = await caches.open(VERSION), d = await caches.open(DATA_CACHE), t = await caches.open('orbis-tiles');
+  return SHELL.map((u) => [s, u]).concat(DATA.map((u) => [d, u]))
+    .concat((imagery || []).filter((k) => IMAGERY.includes(k)).flatMap((k) => tileUrls(k).map((u) => [u.endsWith('.json') ? d : t, u])));
+}
+async function missing(list) {
+  const out = [];
+  for (const [c, u] of list) if (!(await c.match(u, { ignoreSearch: true }))) out.push([c, u]);
+  return out;
+}
 let warming = null;
 self.addEventListener('message', (e) => {
-  if (e.data !== 'warm') return;
+  const msg = typeof e.data === 'string' ? { type: e.data } : e.data || {};
   const port = e.ports && e.ports[0];
+  if (msg.type === 'status') {
+    e.waitUntil((async () => {
+      const res = {};
+      res.core = await missing(await plan([])).then((m) => m.length);
+      for (const k of IMAGERY) res[k] = (await missing(tileUrls(k).map((u) => [null, u]).map(([, u]) => [{ match: (x, o) => caches.match(x, o) }, u]))).length;
+      port && port.postMessage(res);
+    })());
+    return;
+  }
+  if (msg.type !== 'warm') return;
   warming ||= (async () => {
-    const c = await caches.open(DATA_CACHE), s = await caches.open(VERSION);
-    const all = SHELL.map((u) => [s, u]).concat(DATA.map((u) => [c, u]));
-    let done = 0, failed = 0;
-    for (const [cache, u] of all) {
-      if (!(await cache.match(u, { ignoreSearch: true }))) { try { await cache.add(u); } catch { failed++; } }
-      done++;
-      if (port && done % 3 === 0) port.postMessage({ done, total: all.length });
-    }
-    return { done, total: all.length, failed };
-  })().finally(() => { setTimeout(() => (warming = null), 0); });
+    const todo = await missing(await plan(msg.imagery));
+    const total = todo.length; let done = 0, failed = 0, i = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const [c, u] = todo[i++];
+        try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) await c.put(u, r); else failed++; } catch { failed++; }
+        done++;
+        if (port && (done % 10 === 0 || done === total)) port.postMessage({ done, total });
+      }
+    };
+    await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+    return { done, total, failed };
+  })().finally(() => setTimeout(() => (warming = null), 0));
   e.waitUntil(warming.then((r) => port && port.postMessage({ ...r, finished: true })));
 });
 

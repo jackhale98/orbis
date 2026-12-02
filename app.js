@@ -162,8 +162,10 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
     });
     navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
     // Fill the offline cache later, on a decent connection, so it never competes with what's on screen.
+    // People who saved Orbis for offline use get missing files (after an update) topped up quietly.
     const c = navigator.connection, slow = c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''));
-    if (!slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage('warm')), 20000);
+    const off = offPrefs();
+    if (off && !slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'warm', imagery: off.imagery })), 20000);
   }
 })();
 
@@ -2055,18 +2057,15 @@ function randomMoment() {
 $('#btn-random').onclick = randomMoment;
 
 /* ---------------- about ---------------- */
-$('#btn-about').onclick = () => { $('#about').hidden = false; renderDownloads(); };
+$('#btn-about').onclick = () => { $('#about').hidden = false; renderOffline(); renderDownloads(); };
 
 /* ---------------- downloads & offline ---------------- */
 const fmtBytes = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(b >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 let dlManifest = null;
 function renderDownloads() {
   const el = $('#dl');
-  const offline = `<div class="sec">Keep the atlas on this device</div>
-    <p class="muted">Saves every era’s borders, the wars, rulers and places (about 6 MB to download) so Orbis opens fast and works without a connection. Satellite and relief imagery are saved as you look at them.</p>
-    <div class="acts left"><button id="dl-offline">Save for offline use</button><span id="dl-off-status" class="muted"></span></div>`;
   if (!dlManifest) {
-    el.innerHTML = `<div class="sec">Download the data</div><p class="muted">Loading the list…</p>` + offline;
+    el.innerHTML = `<div class="sec">Download the data</div><p class="muted">Loading the list…</p>`;
     fetchJSON('downloads/manifest.json').then((m) => { dlManifest = m; renderDownloads(); })
       .catch(() => { el.querySelector('p').textContent = 'The download files are built with each update of the site; they aren’t available here yet.'; });
   } else {
@@ -2077,34 +2076,57 @@ function renderDownloads() {
       <a class="dl-all" href="downloads/${m.all.file}" download>All of it, one zip <span>${fmtBytes(m.all.bytes)}</span></a>
       <a class="dl-readme" href="downloads/${m.readme}" target="_blank" rel="noopener">What every column means (README) ›</a>`
       + Object.entries(groups).map(([g, fs]) => `<div class="dl-g">${esc(g)}</div>` + fs.map((f) =>
-        `<a class="dl-f" href="downloads/${f.file}" download><span class="t1">${esc(f.title)}</span><span class="lead"></span><span class="yr">${fmtBytes(f.bytes)} · ${esc(f.format.replace(' (zipped)', ' zip'))}</span><span class="t2">${f.rows.toLocaleString()} ${f.format.startsWith('GeoJSON') ? 'shapes' : 'rows'} — ${esc(f.licence.split(' — ')[0])}</span></a>`).join('')).join('')
-      + offline;
+        `<a class="dl-f" href="downloads/${f.file}" download><span class="t1">${esc(f.title)}</span><span class="lead"></span><span class="yr">${fmtBytes(f.bytes)} · ${esc(f.format.replace(' (zipped)', ' zip'))}</span><span class="t2">${f.rows.toLocaleString()} ${f.format.startsWith('GeoJSON') ? 'shapes' : 'rows'} — ${esc(f.licence.split(' — ')[0])}</span></a>`).join('')).join('');
   }
-  wireOffline();
 }
-function wireOffline() {
-  const b = $('#dl-offline'), st = $('#dl-off-status');
-  if (!b) return;
-  const show = async () => {
-    try { const e = await navigator.storage?.estimate?.(); if (e && e.usage) st.textContent = `${fmtBytes(e.usage)} stored on this device`; } catch {}
-  };
-  show();
-  if (!('serviceWorker' in navigator)) { b.disabled = true; st.textContent = 'This browser can’t keep the atlas offline.'; return; }
-  b.onclick = async () => {
-    b.disabled = true; st.textContent = 'Starting…';
-    try { await navigator.storage?.persist?.(); } catch {}
-    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 8000))]);
-    if (!reg?.active) { b.disabled = false; st.textContent = 'Offline storage isn’t ready yet. Reload the page and try again.'; return; }
+/* Use Orbis offline: save the app, every era's data and optionally the imagery on the device. */
+const OFF_KEY = 'orbis-offline';
+const offPrefs = () => { try { return JSON.parse(localStorage.getItem(OFF_KEY)) || null; } catch { return null; } };
+const swAsk = async (msg, onProgress, timeout = 8000) => {
+  const reg = await Promise.race([navigator.serviceWorker?.ready, new Promise((r) => setTimeout(r, timeout))]);
+  if (!reg?.active) return null;
+  return new Promise((res) => {
     const ch = new MessageChannel();
-    ch.port1.onmessage = (e) => {
-      const d = e.data;
-      if (d.finished) {
-        b.disabled = false; b.textContent = 'Saved ✓';
-        st.textContent = d.failed ? `${d.total - d.failed} of ${d.total} files saved; try again on a better connection for the rest.` : 'Everything is saved on this device.';
-        setTimeout(show, 1500);
-      } else st.textContent = `Saving… ${Math.round((d.done / d.total) * 100)}%`;
-    };
-    reg.active.postMessage('warm', [ch.port2]);
+    ch.port1.onmessage = (e) => { if (msg.type === 'status' || e.data.finished) res(e.data); else onProgress?.(e.data); };
+    reg.active.postMessage(msg, [ch.port2]);
+  });
+};
+async function renderOffline() {
+  const el = $('#offline'); if (!el) return;
+  const p = offPrefs(), img = new Set(p?.imagery || []);
+  el.innerHTML = `<div class="sec">Use Orbis offline</div>
+    <p class="muted" id="off-status">Checking what’s saved on this device…</p>
+    <label class="off-opt"><input type="checkbox" checked disabled> The atlas: every era’s borders, wars, rulers, places and roads <span>6 MB</span></label>
+    <label class="off-opt"><input type="checkbox" data-img="sat"${img.has('sat') ? ' checked' : ''}> Satellite map <span>14 MB</span></label>
+    <label class="off-opt"><input type="checkbox" data-img="relief"${img.has('relief') ? ' checked' : ''}> Relief map <span>16 MB</span></label>
+    <div class="off-bar" hidden><i></i></div>
+    <div class="acts left"><button id="off-save" class="pri">${p ? 'Update offline copy' : 'Save for offline use'}</button>${p ? '<button id="off-remove">Remove</button>' : ''}</div>
+    <p class="muted small">Wikipedia articles need a connection; ones you’ve opened stay readable. ${/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone, save from the Home Screen app: it keeps its own storage, separate from Safari.' : ''}</p>`;
+  const st = $('#off-status'), btn = $('#off-save'), bar = el.querySelector('.off-bar'), fill = bar.querySelector('i');
+  if (!('serviceWorker' in navigator) || !('caches' in window)) { st.textContent = 'This browser can’t keep websites offline.'; btn.disabled = true; return; }
+  const status = await swAsk({ type: 'status' });
+  let used = ''; try { const e = await navigator.storage?.estimate?.(); if (e?.usage) used = ` · ${fmtBytes(e.usage)} on this device`; } catch {}
+  if (!status) st.textContent = 'Offline storage is getting ready. Reload the page if this doesn’t change.';
+  else if (status.core === 0) st.innerHTML = `<b>Saved for offline use</b>${p?.at ? ` on ${esc(new Date(p.at).toLocaleDateString())}` : ''}${status.sat === 0 ? ', with the satellite map' : ''}${status.relief === 0 ? (status.sat === 0 ? ' and' : ', with') + ' the relief map' : ''}${used}.`;
+  else st.textContent = p ? `Some files are missing (the site was updated). Update to save them${used}.` : `Not saved yet${used}.`;
+  btn.onclick = async () => {
+    const imagery = [...el.querySelectorAll('[data-img]:checked')].map((x) => x.dataset.img);
+    btn.disabled = true; bar.hidden = false; fill.style.width = '2%'; st.textContent = 'Saving…';
+    try { await navigator.storage?.persist?.(); } catch {}
+    const r = await swAsk({ type: 'warm', imagery }, (d) => { fill.style.width = `${Math.max(2, (d.done / d.total) * 100)}%`; st.textContent = `Saving… ${d.done} of ${d.total} files`; });
+    btn.disabled = false; bar.hidden = true;
+    if (!r) { st.textContent = 'Offline storage isn’t ready yet. Reload the page and try again.'; return; }
+    localStorage.setItem(OFF_KEY, JSON.stringify({ at: Date.now(), imagery }));
+    if (r.failed) { st.textContent = `${r.total - r.failed} of ${r.total} files saved. Try again on a better connection for the rest.`; return; }
+    toast('Orbis is saved for offline use');
+    renderOffline();
+  };
+  const rm = $('#off-remove');
+  if (rm) rm.onclick = async () => {
+    localStorage.removeItem(OFF_KEY);
+    await caches.delete('orbis-tiles');
+    st.textContent = 'Removed. The parts you use will still load faster next time.';
+    renderOffline();
   };
 }
 $('#about-close').onclick = () => ($('#about').hidden = true);
