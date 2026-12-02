@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Build Orbis interaction data (wars, battles, treaties) from Wikidata (CC0).
+
+Runs in GitHub Actions (needs open internet). Writes data/events.json.
+Participants are kept as Wikidata ids; the app links them to Cliopatria
+polities (which carry Wikidata ids) for the year being viewed, and falls back
+to coordinates in `actors` for anything Cliopatria doesn't map.
+"""
+import json, os, sys, time, re, urllib.request, urllib.parse
+from collections import defaultdict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'data', 'events.json')
+EP = 'https://query.wikidata.org/sparql'
+UA = 'OrbisAtlasBuilder/1.0 (https://github.com/jackhale98/orbis)'
+
+
+def sparql(q, tries=6):
+    data = urllib.parse.urlencode({'query': q, 'format': 'json'}).encode()
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(EP, data=data, headers={
+                'User-Agent': UA, 'Accept': 'application/sparql-results+json',
+                'Content-Type': 'application/x-www-form-urlencoded'})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return json.load(r)['results']['bindings']
+        except Exception as e:
+            wait = 10 * (k + 1)
+            print(f'  query failed ({e}); retry in {wait}s', flush=True)
+            time.sleep(wait)
+    raise SystemExit('query failed repeatedly')
+
+
+def qid(uri):
+    return uri.rsplit('/', 1)[-1]
+
+
+def year(v):
+    """xsd:dateTime from WDQS (astronomical years: 0 = 1 BCE) -> signed year without 0."""
+    m = re.match(r'^(-?)(\d+)-', v)
+    if not m:
+        return None
+    y = int(m.group(2)) * (-1 if m.group(1) else 1)
+    return y - 1 if y <= 0 else y
+
+
+def point(v):
+    m = re.match(r'Point\(([-\d.eE]+) ([-\d.eE]+)\)', v or '')
+    return (round(float(m.group(1)), 3), round(float(m.group(2)), 3)) if m else None
+
+
+def val(b, k):
+    return b[k]['value'] if k in b else None
+
+
+# Classes: "war" with subclasses; plus a few conflict types that aren't modelled as wars.
+WAR_CLASSES = 'wd:Q198 wd:Q8465 wd:Q124734 wd:Q467011 wd:Q831663 wd:Q1323212 wd:Q21994376 wd:Q103495'
+BATTLE_CLASSES = 'wd:Q178561 wd:Q188055 wd:Q1261499 wd:Q4688003'
+TREATY_CLASSES = 'wd:Q131569 wd:Q625298 wd:Q1964131 wd:Q878249'
+
+ITEM_BLOCK = '''
+  OPTIONAL {{ ?x wdt:P580 ?s1 }} OPTIONAL {{ ?x wdt:P585 ?s2 }} OPTIONAL {{ ?x wdt:P571 ?s3 }}
+  OPTIONAL {{ ?x wdt:P582 ?e1 }} OPTIONAL {{ ?x wdt:P576 ?e2 }}
+  OPTIONAL {{ ?x wdt:P625 ?c }}
+  OPTIONAL {{ ?x wdt:P276 ?l . ?l wdt:P625 ?lc }}
+  OPTIONAL {{ ?x wikibase:sitelinks ?sl }}
+  OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+  OPTIONAL {{ ?art schema:about ?x ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title }}
+'''
+
+
+def items(classes, extra=''):
+    q = f'''SELECT ?x ?s1 ?s2 ?s3 ?e1 ?e2 ?c ?lc ?sl ?lab ?title {extra and "?y"} WHERE {{
+  VALUES ?cls {{ {classes} }}
+  ?x wdt:P31/wdt:P279? ?cls .
+  {extra}
+  {ITEM_BLOCK.format()}
+}}'''
+    rows = sparql(q)
+    out = {}
+    for b in rows:
+        x = qid(b['x']['value'])
+        o = out.setdefault(x, {'id': x, 's': None, 'e': None, 'c': None, 'sl': 0, 'lab': None, 'title': None, 'y': set()})
+        for k in ('s1', 's2', 's3'):
+            if val(b, k) and o['s'] is None:
+                o['s'] = year(val(b, k))
+        for k in ('e1', 'e2'):
+            if val(b, k) and o['e'] is None:
+                o['e'] = year(val(b, k))
+        o['c'] = o['c'] or point(val(b, 'c')) or point(val(b, 'lc'))
+        o['sl'] = max(o['sl'], int(val(b, 'sl') or 0))
+        o['lab'] = o['lab'] or val(b, 'lab')
+        o['title'] = o['title'] or val(b, 'title')
+        if val(b, 'y'):
+            o['y'].add(qid(val(b, 'y')))
+    return out
+
+
+def links(classes, pattern):
+    q = f'''SELECT DISTINCT ?x ?p WHERE {{
+  VALUES ?cls {{ {classes} }}
+  ?x wdt:P31/wdt:P279? ?cls .
+  {pattern}
+  FILTER NOT EXISTS {{ ?p wdt:P31 wd:Q5 }}
+}}'''
+    m = defaultdict(set)
+    for b in sparql(q):
+        m[qid(b['x']['value'])].add(qid(b['p']['value']))
+    return m
+
+
+print('wars…', flush=True)
+wars = items(WAR_CLASSES)
+print(' ', len(wars), flush=True)
+wp = links(WAR_CLASSES, '{ ?x wdt:P710 ?p } UNION { ?p wdt:P1344 ?x } UNION { ?x wdt:P1478 ?p }')
+print('  participants for', len(wp), flush=True)
+
+print('battles…', flush=True)
+battles = items(BATTLE_CLASSES, 'OPTIONAL { ?x wdt:P361 ?y }')
+print(' ', len(battles), flush=True)
+bp = links(BATTLE_CLASSES, '{ ?x wdt:P710 ?p }')
+
+print('treaties…', flush=True)
+treaties = items(TREATY_CLASSES)
+print(' ', len(treaties), flush=True)
+tp = links(TREATY_CLASSES, '{ ?x wdt:P1891 ?p } UNION { ?x wdt:P710 ?p } UNION { ?x wdt:P3342 ?p }')
+
+# Battles that are "part of" a war inherit its participants when they have none.
+for b in battles.values():
+    if b['id'] not in bp:
+        for y in b['y']:
+            if y in wp:
+                bp[b['id']] = set(wp[y]); break
+
+# Wars without a start year but with dated battles get their span from battles.
+war_battles = defaultdict(list)
+for b in battles.values():
+    for y in b['y']:
+        if y in wars:
+            war_battles[y].append(b)
+for w in wars.values():
+    bs = [b['s'] for b in war_battles[w['id']] if b['s'] is not None]
+    if w['s'] is None and bs:
+        w['s'] = min(bs)
+    if w['e'] is None and bs:
+        w['e'] = max(bs)
+    if w['c'] is None:
+        pts = [b['c'] for b in war_battles[w['id']] if b['c']]
+        if pts:
+            w['c'] = (round(sum(p[0] for p in pts) / len(pts), 3), round(sum(p[1] for p in pts) / len(pts), 3))
+
+# ---------- actors: coordinates + labels for every participant ----------
+actors_ids = set()
+for m in (wp, bp, tp):
+    for s in m.values():
+        actors_ids |= s
+print('actors…', len(actors_ids), flush=True)
+actors = {}
+ids = sorted(actors_ids)
+for i in range(0, len(ids), 400):
+    chunk = ' '.join('wd:' + x for x in ids[i:i + 400])
+    q = f'''SELECT ?x ?lab ?c ?cc ?hc ?s ?e WHERE {{
+  VALUES ?x {{ {chunk} }}
+  OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+  OPTIONAL {{ ?x wdt:P625 ?c }}
+  OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
+  OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
+  OPTIONAL {{ ?x wdt:P571 ?s }} OPTIONAL {{ ?x wdt:P576 ?e }}
+}}'''
+    for b in sparql(q):
+        x = qid(b['x']['value'])
+        a = actors.setdefault(x, {'lab': None, 'c': None, 'cap': None})
+        a['lab'] = a['lab'] or val(b, 'lab')
+        a['cap'] = a['cap'] or point(val(b, 'cc')) or point(val(b, 'hc'))
+        a['c'] = a['c'] or point(val(b, 'c'))
+    time.sleep(1)
+
+
+# ---------- write compact JSON ----------
+def label(o):
+    return o['title'] or o['lab'] or o['id']
+
+
+def keep(o):
+    return o['s'] is not None and o['s'] <= 2026
+
+
+actor_list = sorted(actors)
+aidx = {a: i for i, a in enumerate(actor_list)}
+
+
+def refs(s):
+    return sorted(aidx[p] for p in s if p in aidx)
+
+
+war_list = sorted((w for w in wars.values() if keep(w) and len(wp.get(w['id'], ())) >= 1),
+                  key=lambda w: w['s'])
+widx = {w['id']: i for i, w in enumerate(war_list)}
+out = {
+    'built': time.strftime('%Y-%m-%d'),
+    'fields': {
+        'actors': ['qid', 'label', 'lon', 'lat'],
+        'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors'],
+        'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors'],
+        'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors'],
+    },
+    'actors': [],
+    'wars': [], 'battles': [], 'treaties': [],
+}
+for a in actor_list:
+    o = actors[a]
+    c = o['cap'] or o['c'] or (None, None)
+    out['actors'].append([a, o['lab'] or a, c[0], c[1]])
+for w in war_list:
+    c = w['c'] or (None, None)
+    e = w['e'] if (w['e'] is not None and w['e'] >= w['s']) else w['s']
+    out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ()))])
+for b in sorted((b for b in battles.values() if keep(b) and b['c']), key=lambda b: b['s']):
+    war = next((widx[y] for y in b['y'] if y in widx), -1)
+    out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ()))])
+for t in sorted((t for t in treaties.values() if keep(t) and len(tp.get(t['id'], ())) >= 2), key=lambda t: t['s']):
+    c = t['c'] or (None, None)
+    out['treaties'].append([t['id'], label(t), t['s'], c[0], c[1], t['sl'], refs(tp.get(t['id'], ()))])
+
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+json.dump(out, open(OUT, 'w'), separators=(',', ':'), ensure_ascii=False)
+print('wrote', OUT, os.path.getsize(OUT), 'bytes;',
+      len(out['wars']), 'wars', len(out['battles']), 'battles', len(out['treaties']), 'treaties',
+      len(out['actors']), 'actors', flush=True)
