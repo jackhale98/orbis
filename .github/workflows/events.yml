@@ -5,7 +5,7 @@ on:
     - cron: '17 4 3 * *'   # monthly refresh
   push:
     branches: [main]
-    paths: [build/events.py]
+    paths: [build/events.py, .github/workflows/events.yml, 'sources/events/**']
 permissions:
   contents: write
   actions: write
@@ -27,12 +27,16 @@ jobs:
         run: |
           git config user.name "orbis-bot"
           git config user.email "orbis-bot@users.noreply.github.com"
+          # events.json is generated: start from the latest main (it may have moved on
+          # during the query) and drop the fresh file in, so there's nothing to merge.
+          cp data/events.json "$RUNNER_TEMP/events.json"
+          git fetch -q origin main
+          git reset -q --hard origin/main
+          cp "$RUNNER_TEMP/events.json" data/events.json
           git add data/events.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Update event data from Wikidata"
-          # main may have moved on while the (long) query ran
-          git pull --rebase origin main
-          git push
+          git push origin HEAD:main
           # pushes made with GITHUB_TOKEN don't trigger other workflows, so redeploy explicitly
           gh workflow run pages.yml --ref main
         env:
