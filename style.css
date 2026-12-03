@@ -431,7 +431,7 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #sheetwrap > #sheet { pointer-events: auto; width: 100%; margin: 0 0 4px; }
 
 /* ---------- a state through time ---------- */
-.dot.cap { background: #fff !important; border: 2px solid var(--ink); border-radius: 50% !important; width: 10px; height: 10px; }
+.dot.cap { background: var(--ink) !important; border-radius: 0 !important; width: 13px; height: 13px; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
 .dot.road { background: #3b2413 !important; height: 3px !important; border-radius: 0 !important; }
 .dot.pop { background: linear-gradient(90deg, #d6aa64, #8c2e1c) !important; }
 .life-cap b { font-weight: 700; font-variant-numeric: oldstyle-nums; color: var(--ink); }

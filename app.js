@@ -2161,10 +2161,21 @@ function cityNear(lon, lat, name) {
 function addCapitalLayers() {
   map.addSource('capitals', { type: 'geojson', data: FC([]) });
   const v = S.layers.capitals ? 'visible' : 'none';
-  map.addLayer({ id: 'cap-dot', type: 'circle', source: 'capitals', minzoom: 1.6, layout: { visibility: v },
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1.6, 2.2, 5, 4], 'circle-color': '#fff', 'circle-stroke-color': '#11171a', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1.6, 1.6, 5, 2.4] } }, 'kev-glow');
-  map.addLayer({ id: 'cap-sel', type: 'circle', source: 'capitals', layout: { visibility: v }, filter: ['==', ['get', 's'], ''],
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 5, 8], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }, 'kev-glow');
+  // capitals are stars, drawn once into the map's sprite (crisp at any zoom)
+  const star = (fill, stroke, px = 44) => {
+    const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d');
+    const cx = px / 2, cy = px / 2 + px * 0.03, R1 = px * 0.44, R2 = R1 * 0.45;
+    g.beginPath();
+    for (let k = 0; k < 10; k++) { const r = k % 2 ? R2 : R1, t = -Math.PI / 2 + (k * Math.PI) / 5; g[k ? 'lineTo' : 'moveTo'](cx + r * Math.cos(t), cy + r * Math.sin(t)); }
+    g.closePath(); g.lineJoin = 'round'; g.lineWidth = px * 0.09; g.strokeStyle = stroke; g.stroke(); g.fillStyle = fill; g.fill();
+    return g.getImageData(0, 0, px, px);
+  };
+  if (!map.hasImage('cap-star')) map.addImage('cap-star', star('#ffffff', '#11171a'), { pixelRatio: 2 });
+  if (!map.hasImage('cap-star-sel')) map.addImage('cap-star-sel', star('#ffd166', '#11171a'), { pixelRatio: 2 });
+  map.addLayer({ id: 'cap-dot', type: 'symbol', source: 'capitals', minzoom: 1.6, layout: { visibility: v, 'icon-image': 'cap-star',
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 1.6, 0.42, 5, 0.75], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, 'kev-glow');
+  map.addLayer({ id: 'cap-sel', type: 'symbol', source: 'capitals', layout: { visibility: v, 'icon-image': 'cap-star-sel',
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true }, filter: ['==', ['get', 's'], ''] }, 'kev-glow');
   map.addLayer({ id: 'cap-lbl', type: 'symbol', source: 'capitals', minzoom: 3.6, layout: { visibility: v, 'text-field': ['get', 'nm'], 'text-font': ['Open Sans Semibold'],
     'text-size': 11.5, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8 },
     paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(10,14,18,.9)', 'text-halo-width': 1.3 } }, 'kev-lbl');
