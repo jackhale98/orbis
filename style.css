@@ -491,7 +491,7 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 /* collapsed sheet: a one-line header over the top of the page; the page itself doesn't reflow */
 #sheet.peek { cursor: pointer; }
 #sheet-head { position: absolute; left: 0; right: 0; top: 0; height: 64px; padding: 27px 100px 0 18px; z-index: 2; background: var(--paper);
-  border-radius: 6px 6px 0 0; font-family: var(--serif); font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.2;
+  border-radius: 14px 14px 0 0; font-family: var(--serif); font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.2;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity .18s; }
 #sheet-head i { font-weight: 400; font-size: 14px; color: var(--ink-2); font-variant-numeric: oldstyle-nums; margin-left: 6px; }
 #sheet.peek #sheet-head { opacity: 1; }
@@ -506,4 +506,4 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #about .card { max-height: calc(100dvh - max(40px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 24px)); }
 /* the sheet's visible part ends in rounded corners, collapsed or open (clip-path also clips the moving sheet in Safari) */
 #panel > #sheetwrap { clip-path: inset(0 0 0 0 round 0 0 14px 14px); margin-bottom: 6px; }
-#sheet { border-radius: 6px 6px 14px 14px; }
+#sheet { border-radius: 14px; }
