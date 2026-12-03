@@ -2,6 +2,20 @@
    Borders: Cliopatria (Seshat, CC BY 4.0). Events: Wikidata (CC0). Base: Natural Earth. */
 
 const $ = (s) => document.querySelector(s);
+// If the offline helper (service worker) is stuck "activating", every request waits behind it.
+// Spot that early and start it afresh, once per session; files saved for offline are kept.
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+  navigator.serviceWorker.getRegistration().then((reg) => {
+    const w = reg?.active;
+    if (!w || w.state !== 'activating') return;
+    setTimeout(async () => {
+      if (w.state !== 'activating' || sessionStorage.getItem('orbis-sw-reset')) return;
+      sessionStorage.setItem('orbis-sw-reset', '1');
+      try { await reg.unregister(); } catch {}
+      location.reload();
+    }, 5000);
+  }).catch(() => {});
+}
 const MIN_Y = -3400, MAX_Y = 2024;
 const PALETTE = ['#d98f6a', '#a993d6', '#7fb69a', '#d9bd62', '#6fa3cf', '#cf7f8f', '#9dbb63', '#c79a6b', '#8e97da', '#62b5b2'];
 const LAND = '#394152', OCEAN = '#0f2136';
@@ -1043,7 +1057,8 @@ function sheetVisible() {
     if (target === 'closed') closeSheet(); else settle(target);
   };
   const onHandle = (t) => !!t.closest?.('.grab, .kicker, .sheet-title, .back');
-  sheetEl.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { start(e.touches[0].clientX, e.touches[0].clientY); sheetEl._h = onHandle(e.target); } }, { passive: true });
+  // a drag that starts on the lifeline belongs to the lifeline, not the sheet
+  sheetEl.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && !e.target.closest('.life')) { start(e.touches[0].clientX, e.touches[0].clientY); sheetEl._h = onHandle(e.target); } }, { passive: true });
   sheetEl.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY, e, sheetEl._h), { passive: false });
   sheetEl.addEventListener('touchend', end); sheetEl.addEventListener('touchcancel', end);
   sheetEl.addEventListener('mousedown', (e) => { if (onHandle(e.target)) { start(e.clientX, e.clientY); sheetEl._h = true; e.preventDefault(); } });
@@ -2007,7 +2022,6 @@ $('#sheet-body').addEventListener('pointerdown', (e) => {
   const mv = (ev) => {
     if (dead) return;
     if (!moved) {
-      if (Math.abs(ev.clientY - y0) > 9 && Math.abs(ev.clientY - y0) > Math.abs(ev.clientX - x0)) { dead = true; return; } // a vertical swipe belongs to the sheet
       if (Math.abs(ev.clientX - x0) < 5) return;
       moved = true; stopPlay(); S.dragging = true; el.classList.add('drag');
     }

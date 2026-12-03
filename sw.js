@@ -28,11 +28,11 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil((async () => {
-    const keep = (k) => k === VERSION || k === DATA_CACHE || k.startsWith('orbis-tiles') || k.endsWith('-wiki');
-    for (const k of await caches.keys()) if (!keep(k)) await caches.delete(k);
-    await self.clients.claim();
-  })());
+  // Take over straight away; while a worker is "activating" every request waits, so tidying
+  // up old caches happens afterwards and never holds anything up.
+  e.waitUntil(self.clients.claim());
+  const keep = (k) => k === VERSION || k === DATA_CACHE || k === 'orbis-wiki' || k.startsWith('orbis-tiles');
+  setTimeout(() => caches.keys().then((ks) => Promise.all(ks.filter((k) => !keep(k)).map((k) => caches.delete(k)))).catch(() => {}), 5000);
 });
 
 // Offline: 'warm' fetches the app and all data (and, if asked, every imagery tile) into the
@@ -100,7 +100,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   if (url.hostname.endsWith('wikipedia.org') || url.hostname.endsWith('wikimedia.org') || url.hostname.endsWith('wikidata.org')) {
     e.respondWith(fetch(e.request).then((r) => {
-      const copy = r.clone(); caches.open(VERSION + '-wiki').then((c) => c.put(e.request, copy)); return r;
+      const copy = r.clone(); caches.open('orbis-wiki').then((c) => c.put(e.request, copy)); return r;
     }).catch(() => caches.match(e.request)));
     return;
   }

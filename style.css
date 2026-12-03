@@ -437,7 +437,7 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 .life-cap b { font-weight: 700; font-variant-numeric: oldstyle-nums; color: var(--ink); }
 .life-cap i { color: var(--ink-2); }
 /* the lifeline: a chronological chart, reigns above, wars below, drag to travel */
-.life { margin: 6px 0 4px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.life { margin: 6px 0 4px; touch-action: none; padding: 6px 0; margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .life svg { display: block; width: 100%; height: auto; overflow: visible; }
 .life .rc0 { fill: rgba(28,38,41,.16); } .life .rc1 { fill: rgba(28,38,41,.07); }
 .life .rc0, .life .rc1 { stroke: var(--paper); stroke-width: 1; }
