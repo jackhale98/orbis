@@ -197,11 +197,7 @@ button.chip { cursor: pointer; } button.chip:active { background: rgba(255,255,2
 .grab { height: 5px; margin: 2px auto 10px; box-shadow: 0 0 0 12px transparent; cursor: grab; }
 .peekbtn { right: 48px; display: grid; place-items: center; }
 .peekbtn svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
-#sheet.peek { max-height: calc(74px + 18px); overflow: hidden; cursor: pointer; }
 #sheet.peek .peekbtn svg { transform: rotate(180deg); }
-#sheet.peek #sheet-body > *:not(.kicker):not(.sheet-title) { display: none; }
-#sheet.peek .sheet-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 18px; margin-right: 84px; }
-#sheet.peek .kicker { margin-right: 84px; white-space: nowrap; overflow: hidden; }
 #sheet .sheet-title { margin-right: 84px; }
 #toast { cursor: pointer; }
 
@@ -328,7 +324,6 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #sheet { background: var(--paper); color: var(--ink); border: 0; border-radius: 6px; margin: 0 0 4px; padding: 14px 18px 16px;
   box-shadow: 0 10px 40px rgba(0,0,0,.45); font-family: var(--serif); max-height: 50vh; }
 #sheet::before { content: ""; position: absolute; left: 12px; right: 12px; top: 8px; height: 3px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); opacity: .55; }
-#sheet.peek { max-height: 84px; }
 .grab { background: var(--rule); margin: 6px auto 6px; height: 4px; }
 #sheet .x { background: none; color: var(--ink-2); top: 16px; }
 #sheet .x:active { background: rgba(28,38,41,.08); }
@@ -492,3 +487,17 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 .off-bar { height: 3px; background: var(--rule); margin: 10px 0 2px; }
 .off-bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .25s; }
 #offline .small { font-size: 13px; margin-top: 8px; }
+
+/* collapsed sheet: a one-line header over the top of the page; the page itself doesn't reflow */
+#sheet.peek { cursor: pointer; }
+#sheet-head { position: absolute; left: 0; right: 0; top: 0; height: 64px; padding: 27px 100px 0 18px; z-index: 2; background: var(--paper);
+  border-radius: 6px 6px 0 0; font-family: var(--serif); font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity .18s; }
+#sheet-head i { font-weight: 400; font-size: 14px; color: var(--ink-2); font-variant-numeric: oldstyle-nums; margin-left: 6px; }
+#sheet.peek #sheet-head { opacity: 1; }
+#sheet::before, #sheet .grab, #sheet .x { z-index: 3; }
+/* about: always closable */
+#about .card { position: relative; padding-top: 0; }
+.modal-x { position: sticky; top: 0; float: right; margin: 0 -10px 0 8px; width: 44px; height: 44px; font-size: 28px; line-height: 1; color: var(--ink); background: var(--paper); border-radius: 0 0 0 10px; z-index: 2; }
+#about .pop-title { padding-top: 18px; }
+.diag { font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; background: rgba(0,0,0,.05); padding: 8px; max-height: 160px; overflow: auto; border-radius: 4px; }

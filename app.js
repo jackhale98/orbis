@@ -296,8 +296,29 @@ function syncOn(ci, y) {
 // Era files are decoded in a worker (fetch + TopoJSON -> GeoJSON text) off the main thread.
 let decoder = null, decodeSeq = 0;
 const decodeWaiting = new Map();
+// ---- diagnostics: a small log of what failed, shown under ⓘ → "Something not working?" ----
+const DIAG = [];
+const diag = (m) => { DIAG.push(`${new Date().toISOString().slice(11, 19)} ${String(m).slice(0, 300)}`); if (DIAG.length > 60) DIAG.shift(); };
+addEventListener('error', (e) => diag('error: ' + (e.message || e.target?.src || e.target?.href || 'resource')), true);
+addEventListener('unhandledrejection', (e) => diag('rejection: ' + (e.reason?.message || e.reason)));
+// Can the map's background thread read shapes handed over as an in-memory blob? Not every
+// Safari can; then the shapes are given to it directly (uses a little more memory).
+const blobOK = new Promise((res) => {
+  try {
+    const data = URL.createObjectURL(new Blob(['{"ok":1}'], { type: 'application/json' }));
+    const code = URL.createObjectURL(new Blob(['onmessage=function(e){fetch(e.data).then(function(r){return r.json()}).then(function(j){postMessage(!!j.ok)},function(){postMessage(false)})}'], { type: 'text/javascript' }));
+    const w = new Worker(code);
+    const done = (v) => { clearTimeout(t); try { w.terminate(); } catch {} res(v); if (!v) diag('blob hand-over not supported: using direct data'); };
+    const t = setTimeout(() => done(false), 3000);
+    w.onmessage = (e) => done(e.data === true); w.onerror = () => done(false);
+    w.postMessage(data);
+  } catch (e) { diag('blob probe failed: ' + e); res(false); }
+});
+let blobBroken = false, blobMode = true;
+blobOK.then((v) => { blobMode = v; if (!v) MAX_LOADED = 3; });
 // Decode on this page instead (slower to scroll during it, but always works).
 async function decodeHere(url) {
+  diag('decoding on the page: ' + url.split('/').pop());
   const t = await (await fetch(url)).json();
   const gj = topojson.feature(t, t.objects[Object.keys(t.objects)[0]]);
   return new TextEncoder().encode(JSON.stringify(gj)).buffer;
@@ -311,7 +332,8 @@ function decodeEra(url) {
       decoder = new Worker('decode-worker.js');
       decoder.onmessage = ({ data }) => { const w = decodeWaiting.get(data.id); if (!w) return; decodeWaiting.delete(data.id); clearTimeout(w.tm); data.error ? w.reject(new Error(data.error)) : w.resolve(data.buf); };
       // a worker that fails to start would otherwise leave every era "loading" forever
-      decoder.onerror = decoder.onmessageerror = () => {
+      decoder.onerror = decoder.onmessageerror = (ev) => {
+        diag('decoder failed: ' + (ev?.message || 'could not start'));
         decoderBroken = true;
         for (const [id, w] of decodeWaiting) { clearTimeout(w.tm); decodeHere(w.url).then(w.resolve, w.reject); }
         decodeWaiting.clear();
@@ -329,7 +351,7 @@ function decodeEra(url) {
 // Memory budget: keep the current era, its neighbours and at most one other recently used
 // era. Anything further away is unloaded and comes back from the offline cache when needed.
 const blobUrls = {}, chunkUsed = {};
-const MAX_LOADED = 5;
+let MAX_LOADED = 5;   // 3 when shapes are kept on the page (see blobOK)
 function unloadChunk(c) {
   for (const l of kindLayers(c)) if (map.getLayer(l.id)) map.removeLayer(l.id);
   for (const id of [`b${c}`, `l${c}`]) if (map.getSource(id)) map.removeSource(id);
@@ -351,6 +373,7 @@ function loadChunk(ci) {
     for (;;) {
       try { buf = await decodeEra(`data/borders/c${String(ci).padStart(2, '0')}.topo.json`); break; }
       catch (err) {
+        diag(`era ${ci} decode failed (try ${tries + 1}): ${err?.message || err}`);
         // a failed era must not stay "loading": say so and try again
         if (++tries >= 4) { if (S.chunk !== ci) showLoading(true, `Couldn’t load the borders of ${yStr(S.year)}. Check the connection and pull to reload.`, 0); throw err; }
         if (chunkOf(S.year) === ci) showLoading(true, `Still loading the borders of ${yStr(S.year)}…`, 0);
@@ -367,8 +390,11 @@ function loadChunk(ci) {
     const vis = 'none', y = S.year;
     // Hand the shapes to the map's worker as a blob URL, so this page doesn't also keep its
     // own copy in memory (iOS reloads pages that use too much).
-    blobUrls[ci] = URL.createObjectURL(new Blob([buf], { type: 'application/json' }));
-    map.addSource(`b${ci}`, { type: 'geojson', data: blobUrls[ci], promoteId: 'i', tolerance: 0.4 });
+    let data;
+    if (!blobBroken && (await blobOK)) data = blobUrls[ci] = URL.createObjectURL(new Blob([buf], { type: 'application/json' }));
+    else data = JSON.parse(new TextDecoder().decode(buf));
+    if (map.getSource(`b${ci}`)) unloadChunk(ci), (chunkReady[ci] = p);
+    map.addSource(`b${ci}`, { type: 'geojson', data, promoteId: 'i', tolerance: 0.4 });
     map.addSource(`l${ci}`, { type: 'geojson', data: labels });
     const L = Object.fromEntries(kindLayers(ci).map((l) => [l.id, l.label ? ['all', yf(y), l.kind] : l.kind]));
     const hlOn = ['all', ON, HL];
@@ -408,7 +434,7 @@ function loadChunk(ci) {
     chunkUsed[ci] = chunkUsed[ci] || performance.now() - 1e6;
     if (S.chunk >= 0 && Math.abs(ci - S.chunk) <= 1) showChunks(S.chunk);
     if (S.chunk >= 0) evictChunks(S.chunk);
-  })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
+  })().catch((e) => { console.warn(e); diag(`era ${ci} failed: ${e?.message || e}`); delete chunkReady[ci]; }));
   return p;
 }
 
@@ -939,7 +965,8 @@ const sheetEl = $('#sheet');
 let sheetState = 'closed', sheetY = 0;
 const EASE = 'transform 340ms cubic-bezier(.32,.72,0,1)';
 const sheetH = () => sheetEl.offsetHeight;
-function peekOffset() {
+function peekOffset() { return Math.max(0, sheetH() - 64); }
+function peekOffsetOld() {
   // keep the handle, the description line and the title visible
   const t = sheetEl.querySelector('.sheet-title');
   const head = t ? t.getBoundingClientRect().bottom - sheetEl.getBoundingClientRect().top - sheetY + sheetEl.scrollTop + 14 : 86;
@@ -1132,7 +1159,14 @@ const warItem = (w, y, exclude, cls) => {
   return itemHTML({ act: 'war:' + w, color: COL.war, t1: W[1], t2: uniq.length ? (exclude ? 'vs ' : '') + uniq.slice(0, 4).join(', ') + (uniq.length > 4 ? ` +${uniq.length - 4}` : '') : '', yr: span(W[2], W[3]), cls });
 };
 
+function setSheetHead() {
+  const el = $('#sheet-head'); if (!el || !S.sel) return;
+  let yrs = '';
+  if (S.sel.type === 'polity') yrs = span(spanByName[S.sel.n][0], spanByName[S.sel.n][1]);
+  el.innerHTML = esc(selLabel(S.sel)) + (yrs ? `<i>${esc(yrs)}</i>` : '');
+}
 function renderSel(update) {
+  setTimeout(setSheetHead, 0);
   const sel = S.sel; if (!sel) return;
   const y = S.year;
   let h = '', keepWiki = update && $('#sheet-body [data-wiki]');
@@ -1991,6 +2025,40 @@ $('#sheet-body').addEventListener('pointerdown', (e) => {
   el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', cancel);
 });
 
+/* ---- map errors: log them, and if the map can't read blob shapes, switch to direct data ---- */
+map.on('error', (e) => {
+  const id = e.sourceId || '';
+  diag('map error' + (id ? ` [${id}]` : '') + ': ' + (e.error?.message || e.error || 'unknown'));
+  const m = /^b(\d+)$/.exec(id);
+  if (m && !blobBroken && blobUrls[+m[1]]) {
+    blobBroken = true; blobMode = false; MAX_LOADED = 3;
+    diag('switching to direct data');
+    for (const c of Object.keys(blobUrls).map(Number)) unloadChunk(c);
+    applyYear(true);
+  }
+});
+async function diagReport() {
+  const L = [`Orbis report ${new Date().toISOString()}`, navigator.userAgent,
+    `home screen app: ${!!(matchMedia('(display-mode: standalone)').matches || navigator.standalone)}  online: ${navigator.onLine}`];
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    L.push(`offline worker: ${reg ? ['active', 'waiting', 'installing'].map((k) => k + '=' + (reg[k]?.state || '-')).join(' ') : 'not registered'}; controlling page: ${!!navigator.serviceWorker?.controller}`);
+  } catch (e) { L.push('offline worker: ' + e); }
+  try { const e = await navigator.storage?.estimate?.(); if (e) L.push(`storage: ${fmtBytes(e.usage || 0)} of ${fmtBytes(e.quota || 0)}`); } catch {}
+  L.push(`blob hand-over: ${await Promise.race([blobOK, new Promise((r) => setTimeout(() => r('pending'), 200))])}${blobBroken ? ' (failed in use)' : ''}`);
+  L.push(`decoder: ${decoderBroken ? 'failed, decoding on page' : decoder ? 'running' : 'not started'}`);
+  L.push(`year ${S.year}, era ${S.chunk}; eras: ${Object.entries(chunkReady).map(([c, p]) => c + (p.done ? '✓' : '…')).join(' ') || 'none'}`);
+  try { L.push(`shapes drawn now: ${map.getLayer('fill' + S.chunk) ? map.queryRenderedFeatures({ layers: ['fill' + S.chunk] }).length + ' (' + map.getLayoutProperty('fill' + S.chunk, 'visibility') + ')' : 'no layer'}`); } catch (e) { L.push('shapes: ' + e); }
+  L.push('— log —', ...(DIAG.length ? DIAG : ['(nothing went wrong that the app noticed)']));
+  return L.join('\n');
+}
+$('#diag-copy').onclick = async () => {
+  const t = await diagReport(), box = $('#diag');
+  box.textContent = t; box.hidden = false;
+  try { await navigator.clipboard.writeText(t); $('#diag-st').textContent = 'Copied — paste it into a message.'; }
+  catch { $('#diag-st').textContent = 'Select the text below and copy it.'; }
+};
+
 /* ---- capitals on the map ---- */
 function addCapitalLayers() {
   map.addSource('capitals', { type: 'geojson', data: FC([]) });
@@ -2109,7 +2177,7 @@ function randomMoment() {
 $('#btn-random').onclick = randomMoment;
 
 /* ---------------- about ---------------- */
-$('#btn-about').onclick = () => { $('#about').hidden = false; renderOffline(); renderDownloads(); };
+$('#btn-about').onclick = () => { $('#about').hidden = false; history.pushState({ ...(history.state || {}), about: 1 }, ''); $('#about .card').scrollTop = 0; renderOffline(); renderDownloads(); };
 
 /* ---------------- downloads & offline ---------------- */
 const fmtBytes = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(b >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
@@ -2190,7 +2258,11 @@ async function renderOffline() {
     renderOffline();
   };
 }
-$('#about-close').onclick = () => ($('#about').hidden = true);
+const closeAbout = () => { if (!$('#about').hidden) { $('#about').hidden = true; if (history.state?.about) history.back(); } };
+$('#about-close').onclick = closeAbout;
+$('#about-x').onclick = closeAbout;
+$('#about').addEventListener('click', (e) => { if (e.target === $('#about')) closeAbout(); });
+addEventListener('popstate', () => { if (!$('#about').hidden && !history.state?.about) $('#about').hidden = true; });
 $('#about').addEventListener('click', (e) => e.target.id === 'about' && ($('#about').hidden = true));
 
 /* ---------------- search ---------------- */
@@ -2257,4 +2329,4 @@ function layoutVars() {
 new ResizeObserver(layoutVars).observe($('#panel'));
 new MutationObserver(layoutVars).observe(sheetEl, { attributes: true, attributeFilter: ['class', 'hidden'] });
 
-window.orbis = { map, S, setYear, doAct, selectName, get P() { return P; } }; // handy for debugging
+window.orbis = { map, S, setYear, doAct, selectName, get P() { return P; }, diagReport: () => diagReport(), direct: () => { blobBroken = true; MAX_LOADED = 3; } }; // handy for debugging

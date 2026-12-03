@@ -57,6 +57,7 @@
   <div id="sheetwrap">
   <div id="sheet" hidden>
     <div class="grab"></div>
+    <div id="sheet-head" aria-hidden="true"></div>
     <button class="x peekbtn" id="sheet-peek" aria-label="Collapse"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button class="x" id="sheet-close" aria-label="Close">×</button>
     <div id="sheet-body"></div>
@@ -91,6 +92,7 @@
 
 <div id="about" class="modal" hidden>
   <div class="card prose">
+    <button class="modal-x" id="about-x" aria-label="Close">×</button>
     <div class="pop-title">Orbis</div>
     <p>A historical atlas you can scrub through. Drag the timeline, tap a country to see who it was fighting and allied with, and tap a war line to follow it battle by battle.</p>
     <section id="offline" aria-label="Use Orbis offline"></section>
@@ -99,7 +101,6 @@
     <b>Cities:</b> population estimates by Tertius Chandler (1987), geocoded by Reba, Reitsma &amp; Seto (2016, CC BY 4.0). <b>Ancient places:</b> <a href="https://pleiades.stoa.org" target="_blank" rel="noopener">Pleiades</a> (CC BY).<br>
     <b>Rulers, capitals, recorded predecessors &amp; successors:</b> <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> (CC0). “This land through time” and the before/after lists are worked out from the borders themselves.<br>
     <b>Roman roads:</b> <a href="https://itiner-e.org" target="_blank" rel="noopener">Itiner-e</a> by de Soto, Pažout, Brughmans et al. (2025, CC BY 4.0), shown as Rome’s territory reaches them.<br>
-    <b>Population density:</b> HYDE 3.3 by Klein Goldewijk et al., Utrecht University (CC BY 4.0).<br>
     <b>Wars, battles, treaties:</b> <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> (CC0). Lines run from each participant to where the fighting happened.<br>
     <b>Summaries:</b> text from <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), each linked to its article.<br>
     <b>Coastlines, rivers, geography &amp; Relief map:</b> <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> (public domain).<br>
@@ -107,6 +108,7 @@
     <p class="muted">Tips: hold still on the timeline to fine-tune by single years · the speed button sets playback speed · the dice jumps somewhere random.</p>
     <p class="muted">Historic borders are approximate, and the further back you go, the more they're educated guesses. War data is only as complete as Wikidata.</p>
     <section id="dl" aria-label="Download the data"></section>
+    <section id="diagbox"><div class="sec">Something not working?</div><p class="muted">Copy this report and send it along: it says what the app could and couldn’t load on this device.</p><div class="acts left"><button id="diag-copy">Copy report</button><span id="diag-st" class="muted"></span></div><div class="diag" id="diag" hidden></div></section>
     <p class="muted" id="build-info"></p>
     <div class="acts"><button id="about-close" class="pri">Close</button></div>
   </div>
