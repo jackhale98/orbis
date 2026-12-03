@@ -1236,7 +1236,9 @@ function renderSel(update) {
     const c = CAPS[sel.id], ns = namesForQ(c[5]);
     const n = ns.find((m) => spanByName[m][0] <= c[4] && spanByName[m][1] >= c[3]) ?? ns[0];
     h += `<div class="kicker"><span class="dot cap"></span>Capital, ${ylinks(c[3], c[4])}</div><div class="sheet-title">${esc(c[0])}</div>`;
-    if (n != null) h += `<div class="sheet-sub">Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a></div>`;
+    const ci = cityNear(c[1], c[2], c[0]), cp = ci >= 0 ? popAt(CITIES[ci][3], y) : 0;
+    h += `<div class="sheet-sub">${n != null ? `Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a>` : ''}${ci >= 0 ? `${n != null ? '; ' : ''}${cp > 0 ? `about ${fmtPop(cp)} people in ${esc(yStr(y))}` : `no population estimate for ${esc(yStr(y))}`}` : ''}</div>`;
+    if (ci >= 0) h += sparkline(CITIES[ci][3], y) + `<button class="more" data-act="city:${ci}">${esc(CITIES[ci][0])} as a city: population over time ›</button>`;
     sel.wiki ||= wikiTitle({ q: c[6] || null, name: c[0] });
     h += `<div data-wiki="cap:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'cap:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
     const all = capsByQ.get(c[5]) || [];
@@ -1436,8 +1438,74 @@ function selectName(n, fly = true) {
 }
 
 /* ---------------- map taps ---------------- */
+// Everything under a point, in tap priority order, each with a label and what opening it does.
+function hitsAt(p, lngLat) {
+  const out = [], seen = new Set(), pad = 14;
+  const has = (id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none';
+  const add = (key, label, kind, run) => { if (!seen.has(key)) { seen.add(key); out.push({ label, kind, run }); } };
+  const pts = ['kev', 'battle', 'treaty-pt', 'hub', 'cap-dot', 'city-dot', 'anc-dot'].filter(has);
+  for (const f of pts.length ? map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers: pts }) : []) {
+    const pr = f.properties, id = f.layer.id;
+    if (id === 'kev') add('e' + pr.e, E.events[pr.e][1], 'Event', () => select({ type: 'event', id: pr.e }));
+    else if (id === 'battle') add('b' + pr.b, E.battles[pr.b][1], 'Battle', () => doAct('battle:' + pr.b));
+    else if (id === 'treaty-pt') add('t' + pr.t, E.treaties[pr.t][1], 'Treaty', () => doAct('treaty:' + pr.t));
+    else if (id === 'hub') add('w' + pr.w, E.wars[pr.w][1], 'War', () => select({ type: 'war', id: pr.w }));
+    else if (id === 'cap-dot') add('cap' + pr.i, CAPS[pr.i][0], 'Capital', () => select({ type: 'cap', id: pr.i }));
+    else if (id === 'city-dot') add('c' + pr.c, CITIES[pr.c][0], 'City', () => select({ type: 'city', id: pr.c }));
+    else if (id === 'anc-dot') add('a' + pr.a, ANC[pr.a][0], 'Ancient place', () => select({ type: 'anc', id: pr.a }));
+  }
+  const geoL = ['geo-peak', 'lake-lbl', 'river-lbl', 'geo-sea', 'geo-land', 'geo-land2'].filter(has);
+  const gf = geoL.length ? map.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: geoL }) : [];
+  const lakeHit = !gf.length && map.getLayer('lakes') ? map.queryRenderedFeatures(p, { layers: ['lakes'] }) : [];
+  for (const g0 of gf.length ? gf : lakeHit) {
+    const pr = g0.properties, lid = g0.layer.id;
+    const g = lid === 'river-lbl' ? { n: pr.name, c: 'river' } : lid === 'lake-lbl' || lid === 'lakes' ? { n: pr.name, c: 'lake', q: pr.wikidataid } : { n: pr.n, c: pr.c, q: pr.q, e: pr.e };
+    if (g.n) add('g' + g.n, g.n, GEO_KIND[g.c] || 'Place', () => select({ type: 'geo', g, at: [lngLat.lng, lngLat.lat] }));
+  }
+  const lnL = ['war-line', 'treaty-line', 'road-main', 'road-sec'].filter(has);
+  for (const f of lnL.length ? map.queryRenderedFeatures([[p.x - 5, p.y - 5], [p.x + 5, p.y + 5]], { layers: lnL }) : []) {
+    const pr = f.properties, id = f.layer.id;
+    if (id === 'war-line') add('w' + pr.w, E.wars[pr.w][1], 'War', () => select({ type: 'war', id: pr.w }));
+    else if (id === 'treaty-line') add('t' + pr.t, E.treaties[pr.t][1], 'Treaty', () => doAct('treaty:' + pr.t));
+    else add('r' + pr.y + pr.n, pr.n || 'Roman road', 'Roman road', () => select({ type: 'road', id: 'r' + pr.y + pr.n, p: pr }));
+  }
+  const fl = [`fill${S.chunk}`, `ppl${S.chunk}`].filter(has);
+  for (const f of fl.length ? map.queryRenderedFeatures(p, { layers: fl }).filter((f) => f.properties.f <= S.year && f.properties.t >= S.year) : []) {
+    const i = f.properties.i, r = P.rows[i];
+    add('p:' + P.names[r[0]][0], P.names[r[0]][0], r[3] === 3 ? 'People or region' : 'State', () => select({ type: 'polity', n: r[0], row: i }));
+    if (r[8] >= 0) add('p:' + P.names[r[8]][0], P.names[r[8]][0], 'Empire', () => selectName(r[8], false));
+  }
+  return out;
+}
+// Long press on the map: choose among everything under your finger.
+let suppressClick = false;
+function chooseAt(p, lngLat) {
+  const hits = hitsAt(p, lngLat);
+  if (!hits.length) return;
+  suppressClick = true; setTimeout(() => (suppressClick = false), 700);
+  if (hits.length === 1) return hits[0].run();
+  const r = map.getCanvas().getBoundingClientRect();
+  const anchor = { getBoundingClientRect: () => ({ left: r.left + p.x, top: r.top + p.y, bottom: r.top + p.y, width: 0 }) };
+  openMenu(anchor, 'Open…', hits.slice(0, 9).map((h) => ({ label: `${esc(h.label)}<small>${esc(h.kind)}</small>`, run: h.run })));
+}
+(() => {
+  let t = null, start = null;
+  const cancel = () => { clearTimeout(t); t = null; };
+  map.on('touchstart', (e) => {
+    cancel();
+    if (S.chunk < 0 || e.originalEvent.touches.length !== 1) return;
+    start = e.point; const ll = e.lngLat;
+    t = setTimeout(() => { t = null; chooseAt(start, ll); }, 480);
+  });
+  map.on('touchmove', (e) => { if (t && start && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) cancel(); });
+  map.on('touchend', cancel); map.on('touchcancel', cancel);
+  map.on('movestart', cancel);
+  map.on('contextmenu', (e) => { e.preventDefault?.(); if (S.chunk >= 0) chooseAt(e.point, e.lngLat); });
+})();
+
 map.on('click', (e) => {
   if (S.chunk < 0) return;
+  if (suppressClick) { suppressClick = false; return; }
   const p = e.point, pad = 14;
   const box = [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
   const has = (id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none';
@@ -1647,7 +1715,8 @@ function openMenu(anchor, title, items) {
   m.hidden = false;
   const r = anchor.getBoundingClientRect(), w = m.offsetWidth;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-  m.style.bottom = innerHeight - r.top + 10 + 'px';
+  if (r.top < m.offsetHeight + 24) { m.style.bottom = 'auto'; m.style.top = (r.bottom ?? r.top) + 14 + 'px'; }
+  else { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 10 + 'px'; }
   m.onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; m.hidden = true; items[+b.dataset.i].run(); };
 }
 document.addEventListener('pointerdown', (e) => { if (!$('#menu').hidden && !e.target.closest('#menu')) $('#menu').hidden = true; }, true);
@@ -2074,6 +2143,19 @@ $('#diag-copy').onclick = async () => {
   try { await navigator.clipboard.writeText(t); $('#diag-st').textContent = 'Copied — paste it into a message.'; }
   catch { $('#diag-st').textContent = 'Select the text below and copy it.'; }
 };
+
+// The Chandler city at (or right next to) a capital, preferring one with the same name.
+function cityNear(lon, lat, name) {
+  if (!CITIES) return -1;
+  const nm = norm(name || ''); let best = -1, bd = 1e9;
+  CITIES.forEach((c, i) => {
+    const d = Math.hypot((c[1] - lon) * Math.cos((lat * Math.PI) / 180), c[2] - lat);
+    const same = nm && (norm(c[0]) === nm || norm(c[0]).startsWith(nm) || nm.startsWith(norm(c[0])));
+    const score = same ? d * 0.25 : d;
+    if (d < (same ? 0.6 : 0.2) && score < bd) { bd = score; best = i; }
+  });
+  return best;
+}
 
 /* ---- capitals on the map ---- */
 function addCapitalLayers() {
