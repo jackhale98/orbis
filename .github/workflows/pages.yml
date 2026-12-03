@@ -35,7 +35,9 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp -r index.html app.js style.css sw.js manifest.webmanifest icons vendor fonts data _site/
+          cp -r index.html app.js style.css sw.js decode-worker.js manifest.webmanifest icons vendor fonts data _site/
+          # every file the offline app shell lists must be in the site, or offline install fails
+          node -e "const s=require('fs').readFileSync('_site/sw.js','utf8');const l=s.match(/const SHELL = \[([\s\S]*?)\];/)[1].match(/'[^']+'/g).map(x=>x.slice(1,-1)).filter(f=>f!=='./');const miss=l.filter(f=>!require('fs').existsSync('_site/'+f));if(miss.length){console.error('Missing from site: '+miss.join(', '));process.exit(1)}"
           if [ -d _tiles ]; then mkdir -p _site/tiles && cp -r _tiles/. _site/tiles/ && rm -rf _site/tiles/.git; fi
           if [ -d _summaries ]; then mkdir -p _site/summaries && cp -r _summaries/. _site/summaries/ && rm -rf _site/summaries/.git; fi
           touch _site/.nojekyll

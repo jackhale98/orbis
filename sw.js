@@ -23,7 +23,8 @@ const DATA = ['data/polities.json', 'data/base/land.json', 'data/base/lakes.json
 
 self.addEventListener('install', (e) => {
   // the page has just fetched these, so this is normally served from the HTTP cache
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // file by file, so one missing file can't stop the offline app from installing
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
