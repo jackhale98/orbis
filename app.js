@@ -781,12 +781,12 @@ function refreshInteractions() {
   }
   map.getSource('battles').setData(FC(bfeats));
 
-  // Treaties signed in the last few years, fading with age
+  // Treaties signed this year (this month, when stepping by month)
   const tfeats = [], tl = [];
-  for (let i = lowerBound(E.treaties, y - 3, 2); i < E.treaties.length && E.treaties[i][2] <= y; i++) if (inMonth(E.treaties[i][2], E.treaties[i][7])) tl.push(i);
+  for (let i = lowerBound(E.treaties, y, 2); i < E.treaties.length && E.treaties[i][2] === y; i++) if (inMonth(y, E.treaties[i][7])) tl.push(i);
   if (sel?.type === 'treaty' && !tl.includes(sel.id)) tl.push(sel.id);
   for (const t of tl) {
-    const T = E.treaties[t], op = sel?.type === 'treaty' ? (t === sel.id ? 1 : 0.15) : 1 - (y - T[2]) * 0.22;
+    const T = E.treaties[t], op = sel?.type === 'treaty' ? (t === sel.id ? 1 : 0.15) : 1;
     const locs = T[6].map((a) => locate(a, T[2])).filter((l) => l && l.p);
     const at = T[3] != null ? [T[3], T[4]] : locs.length > 1 ? centroid(locs.map((l) => l.p)) : null;
     if (!at) continue;
@@ -805,7 +805,7 @@ function refreshInteractions() {
   const maxEv = Math.max(1, ...kev.slice(0, 3).map((i) => EV[i][6]));
   map.getSource('kevents').setData(FC(kev.slice(0, 80).map((i) => { const e = EV[i];
     return pt([e[4], e[5]], { e: i, k: e[8], nm: e[1], imp: Math.min(1, Math.sqrt(e[6] / maxEv)), dim: sel?.type === 'event' && sel.id !== i }); })));
-  current = { wars: active, treaties: tl.filter((t) => E.treaties[t][2] <= y), battles: allBattles || bfeats.map((f) => f.properties.b), events: kev.filter((i) => EV[i][2] <= y) };
+  current = { wars: active, treaties: tl.filter((t) => E.treaties[t][2] === y), battles: allBattles || bfeats.map((f) => f.properties.b), events: kev.filter((i) => EV[i][2] <= y) };
   updateHappening();
   if (S.sel && S.sel.type !== 'battle' && S.sel.type !== 'treaty') refreshSheetSoon();
   applyHighlight();
@@ -1140,7 +1140,7 @@ function yearPanel(y) {
     if (f === 'all' && counts.battles > 8) h += `<button class="more" data-act="yf:battles">All ${counts.battles} battles ›</button>`;
   }
   if (show('treaties') && counts.treaties) {
-    h += `<div class="sec">Recent treaties</div>`;
+    h += `<div class="sec">Treaties signed in ${esc(yStr(y))}</div>`;
     h += current.treaties.map((t) => `<div class="group">${itemHTML({ act: 'treaty:' + t, color: COL.treaty, t1: E.treaties[t][1], yr: yStr(E.treaties[t][2]) })}${actorChips(E.treaties[t][6], E.treaties[t][2], COL.treaty, 6)}</div>`).join('');
   }
   if (show('alliances') && counts.alliances) {
