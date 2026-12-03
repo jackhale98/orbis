@@ -1945,6 +1945,8 @@ function succession(n) {
     for (const qq of ws[0]) { const m = pick(qq, true); if (m != null && !pre.has(m) && spanByName[m][0] < f) pre.set(m, 0); }
     for (const qq of ws[1]) { const m = pick(qq, false); if (m != null && !suc.has(m) && spanByName[m][1] > t) suc.set(m, 0); }
   }
+  // one entry per name (a realm and its core land share one)
+  for (const mp of [pre, suc]) { const seen = new Set(); for (const m of [...mp.keys()]) { const k = P.names[m][0]; if (seen.has(k)) mp.delete(m); else seen.add(k); } }
   const chip = (m, y) => `<button class="chip" data-act="goto:${m}:${y}"><i style="background:${polColor(m)}"></i>${esc(P.names[m][0])} <span class="cy">${esc(span(spanByName[m][0], spanByName[m][1]))}</span></button>`;
   const clampTo = (m, y) => Math.max(spanByName[m][0], Math.min(spanByName[m][1], y));
   let h = '';
