@@ -9,6 +9,7 @@
 // some time after loading and only on a decent connection.
 const VERSION = 'orbis-v1';
 const DATA_CACHE = 'orbis-data';
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), ms))]);
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js', 'decode-worker.js',
@@ -52,9 +53,12 @@ async function plan(imagery, summaries) {
     .concat(summaries ? (await summaryUrls()).map((u) => [d, u]) : [])
     .concat((imagery || []).filter((k) => IMAGERY.includes(k)).flatMap((k) => tileUrls(k).map((u) => [u.endsWith('.json') ? d : t, u])));
 }
+const abs = (u) => new URL(u, self.registration.scope).href;
 async function missing(list) {
+  const have = new Map();
+  const keysOf = async (c) => { if (!have.has(c)) have.set(c, new Set((await c.keys()).map((r) => r.url.split('?')[0]))); return have.get(c); };
   const out = [];
-  for (const [c, u] of list) if (!(await c.match(u, { ignoreSearch: true }))) out.push([c, u]);
+  for (const [c, u] of list) if (!(await keysOf(c)).has(abs(u))) out.push([c, u]);
   return out;
 }
 let warming = null;
@@ -64,9 +68,10 @@ self.addEventListener('message', (e) => {
   if (msg.type === 'status') {
     e.waitUntil((async () => {
       const res = {};
-      res.core = await missing(await plan([])).then((m) => m.length);
- res.summaries = (await missing([...Array(64).keys()].map((i) => [{ match: (x, o) => caches.match(x, o) }, `summaries/s${String(i).padStart(2, '0')}.json`]))).length;
-      for (const k of IMAGERY) res[k] = (await missing(tileUrls(k).map((u) => [null, u]).map(([, u]) => [{ match: (x, o) => caches.match(x, o) }, u]))).length;
+      const d = await caches.open(DATA_CACHE), t = await caches.open('orbis-tiles');
+      res.core = (await missing(await plan([]))).length;
+      res.summaries = (await missing([...Array(64).keys()].map((i) => [d, `summaries/s${String(i).padStart(2, '0')}.json`]))).length;
+      for (const k of IMAGERY) res[k] = (await missing(tileUrls(k).filter((u) => u.endsWith('.webp')).map((u) => [t, u]))).length;
       port && port.postMessage(res);
     })());
     return;
@@ -83,7 +88,7 @@ self.addEventListener('message', (e) => {
         if (port && (done % 10 === 0 || done === total)) port.postMessage({ done, total });
       }
     };
-    await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+    await Promise.all([1, 2, 3].map(worker));   // gently, so the map itself stays quick
     return { done, total, failed };
   })().finally(() => setTimeout(() => (warming = null), 0));
   e.waitUntil(warming.then((r) => port && port.postMessage({ ...r, finished: true })));
@@ -101,22 +106,22 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (url.pathname.includes('/downloads/')) return; // big files: straight from the network
   if (url.pathname.includes('/tiles/') && url.pathname.endsWith('.webp')) {
-    e.respondWith(caches.open('orbis-tiles').then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
+    e.respondWith(caches.open('orbis-tiles').then(async (c) => (await within(c.match(e.request), 2500).catch(() => undefined)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; })));
     return;
   }
   const isData = url.pathname.includes('/data/') || url.pathname.includes('/summaries/') || url.pathname.includes('/fonts/') || url.pathname.endsWith('/meta.json');
   if (isData) {
     e.respondWith(caches.open(DATA_CACHE).then(async (c) => {
-      const hit = await c.match(e.request, { ignoreSearch: true });
-      const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+      const hit = await within(c.match(e.request, { ignoreSearch: true }), 2500).catch(() => undefined);
+      const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; });
       if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
       return net;
     }));
     return;
   }
   e.respondWith(caches.open(VERSION).then(async (c) => {
-    const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    const hit = await within(c.match(e.request, { ignoreSearch: true }), 2500).catch(() => undefined);
+    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; });
     if (hit && !url.pathname.includes('/vendor/')) {
       // app shell: try the network briefly so updates show up, fall back to the cache
       return Promise.race([net, new Promise((r) => setTimeout(() => r(hit), 1500))]).catch(() => hit);

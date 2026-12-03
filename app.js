@@ -165,7 +165,7 @@ const baseReady = Promise.all(['land', 'lakes', 'rivers', 'geo'].map((n) => fetc
     // People who saved Orbis for offline use get missing files (after an update) topped up quietly.
     const c = navigator.connection, slow = c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''));
     const off = offPrefs();
-    if (off && !slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'warm', imagery: off.imagery, summaries: off.summaries })), 20000);
+    if (off && !slow) setTimeout(() => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'warm', imagery: off.imagery, summaries: off.summaries })), 60000);
   }
 })();
 
@@ -296,13 +296,35 @@ function syncOn(ci, y) {
 // Era files are decoded in a worker (fetch + TopoJSON -> GeoJSON text) off the main thread.
 let decoder = null, decodeSeq = 0;
 const decodeWaiting = new Map();
+// Decode on this page instead (slower to scroll during it, but always works).
+async function decodeHere(url) {
+  const t = await (await fetch(url)).json();
+  const gj = topojson.feature(t, t.objects[Object.keys(t.objects)[0]]);
+  return new TextEncoder().encode(JSON.stringify(gj)).buffer;
+}
+let decoderBroken = false;
 function decodeEra(url) {
-  if (!decoder) {
-    decoder = new Worker('decode-worker.js');
-    decoder.onmessage = ({ data }) => { const w = decodeWaiting.get(data.id); decodeWaiting.delete(data.id); data.error ? w.reject(new Error(data.error)) : w.resolve(data.buf); };
-  }
+  url = new URL(url, location.href).href;
+  if (decoderBroken) return decodeHere(url);
+  try {
+    if (!decoder) {
+      decoder = new Worker('decode-worker.js');
+      decoder.onmessage = ({ data }) => { const w = decodeWaiting.get(data.id); if (!w) return; decodeWaiting.delete(data.id); clearTimeout(w.tm); data.error ? w.reject(new Error(data.error)) : w.resolve(data.buf); };
+      // a worker that fails to start would otherwise leave every era "loading" forever
+      decoder.onerror = decoder.onmessageerror = () => {
+        decoderBroken = true;
+        for (const [id, w] of decodeWaiting) { clearTimeout(w.tm); decodeHere(w.url).then(w.resolve, w.reject); }
+        decodeWaiting.clear();
+      };
+    }
+  } catch { decoderBroken = true; return decodeHere(url); }
   const id = ++decodeSeq;
-  return new Promise((resolve, reject) => { decodeWaiting.set(id, { resolve, reject }); decoder.postMessage({ id, url: new URL(url, location.href).href }); });
+  return new Promise((resolve, reject) => {
+    // no answer in 12 s: decode here instead
+    const tm = setTimeout(() => { if (decodeWaiting.delete(id)) decodeHere(url).then(resolve, reject); }, 12000);
+    decodeWaiting.set(id, { resolve, reject, tm, url });
+    decoder.postMessage({ id, url });
+  });
 }
 // Memory budget: keep the current era, its neighbours and at most one other recently used
 // era. Anything further away is unloaded and comes back from the offline cache when needed.
@@ -324,8 +346,17 @@ function evictChunks(cur) {
 function loadChunk(ci) {
   if (!P || ci < 0 || ci >= P.chunks.length - 1) return Promise.resolve();
   if (chunkReady[ci]) return chunkReady[ci];
-  return (chunkReady[ci] = (async () => {
-    const buf = await decodeEra(`data/borders/c${String(ci).padStart(2, '0')}.topo.json`);
+  const p = (chunkReady[ci] = (async () => {
+    let buf, tries = 0;
+    for (;;) {
+      try { buf = await decodeEra(`data/borders/c${String(ci).padStart(2, '0')}.topo.json`); break; }
+      catch (err) {
+        // a failed era must not stay "loading": say so and try again
+        if (++tries >= 4) { if (S.chunk !== ci) showLoading(true, `Couldn’t load the borders of ${yStr(S.year)}. Check the connection and pull to reload.`, 0); throw err; }
+        if (chunkOf(S.year) === ci) showLoading(true, `Still loading the borders of ${yStr(S.year)}…`, 0);
+        await new Promise((r) => setTimeout(r, 1500 * tries));
+      }
+    }
     const labels = { type: 'FeatureCollection', features: [] };
     for (const i of chunkRows[ci]) {
       const r = P.rows[i];
@@ -378,6 +409,7 @@ function loadChunk(ci) {
     if (S.chunk >= 0 && Math.abs(ci - S.chunk) <= 1) showChunks(S.chunk);
     if (S.chunk >= 0) evictChunks(S.chunk);
   })().catch((e) => { console.warn(e); delete chunkReady[ci]; }));
+  return p;
 }
 
 function restyleFills() {
