@@ -2151,7 +2151,7 @@ function politySections(n, y) {
   if (lin && lin.length > 1) {
     const now = lin.findIndex((e) => e[1] <= y && e[2] >= y);
     const capHere = CAPS ? capitalAt(n, Math.max(spanByName[n][0], Math.min(spanByName[n][1], y))) : -1;
-    rest += `<div class="sec">This land through time</div><div class="muted note">Who held the heart of ${esc(nm)}${capHere >= 0 ? '' : ''}, from the earliest mapped years to today.</div>`
+    rest += `<div class="sec">This land through time</div><div class="muted note">Everyone who has held the spot at the heart of ${esc(nm)}’s territory, in order. The dates are when each held that spot, so they can differ from a state’s full dates.</div>`
       + windowed('land', lin, now < 0 ? lin.findIndex((e) => e[0] === n) : now, (e, j) => itemHTML({ act: `goto:${e[0]}:${Math.max(e[1], Math.min(e[2], y))}`, color: polColor(e[0]),
         t1: P.names[e[0]][0], t2: e[3] >= 0 && P.names[e[3]][0] !== P.names[e[0]][0] ? 'part of ' + P.names[e[3]][0] : '', yr: isPeople(e[0]) ? onMapsText(e[0], true) : span(e[1], e[2]),
         cls: (P.names[e[0]][0] === nm ? 'self' : '') + (j === now ? ' now' : '') }), 'to the present', 10);
