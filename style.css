@@ -525,3 +525,22 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 #loading { display: inline-flex; align-items: center; gap: 8px; }
 #loading .pw { flex: none; }
 @media (prefers-reduced-motion: reduce) { .pw .p, .pw .st { animation: none; } }
+
+/* the borders note sits at the top, clear of the sheet and the timeline */
+#loading { top: calc(env(safe-area-inset-top, 0px) + 14px); bottom: auto !important; max-width: calc(100% - 150px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#loading { pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 6px 4px; }
+#loading::after { content: " ›"; font-style: normal; opacity: .8; }
+#loadpanel { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 54px); width: min(380px, calc(100% - 24px));
+  background: var(--paper); color: var(--ink); border-radius: 14px; padding: 14px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-family: var(--serif); }
+#loadpanel[hidden] { display: none; }
+#loadpanel .pop-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+.lp-row { display: flex; flex-direction: column; padding: 7px 0; border-bottom: 1px dotted var(--rule); }
+.lp-row:last-child { border-bottom: 0; }
+.lp-l { font-size: 15px; }
+.lp-s { font-size: 13px; font-style: italic; color: var(--ink-2); font-variant-numeric: oldstyle-nums; }
+.lp-row.done .lp-l { color: var(--ink-2); }
+.lp-row.bad .lp-s { color: #a8322a; }
+.lp-foot { font-size: 12.5px; color: var(--ink-2); margin-top: 8px; }
+.lp-hint { font-size: 12px; font-style: italic; color: var(--ink-2); margin-top: 4px; text-align: right; }
+.kicker .again { font-style: italic; }

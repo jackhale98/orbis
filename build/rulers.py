@@ -110,6 +110,22 @@ for r in P['rows']:
     s[0] = min(s[0], r[1]); s[1] = max(s[1], r[2])
 ids = sorted(span)
 log(len(ids), 'polities with Wikidata ids')
+# Separate periods on the map (gaps over a century): a name can cover two different states,
+# e.g. the medieval and the modern Principality of Serbia. Capitals stay inside one period.
+_iv = defaultdict(list)
+for r_ in P['rows']:
+    q_ = P['names'][r_[0]][2]
+    if q_ and r_[3] != 2:
+        _iv[q_].append((r_[1], r_[2]))
+segs = {}
+for q_, iv in _iv.items():
+    out_ = []
+    for f_, t_ in sorted(iv):
+        if out_ and f_ - out_[-1][1] <= 100:
+            out_[-1][1] = max(out_[-1][1], t_)
+        else:
+            out_.append([f_, t_])
+    segs[q_] = out_
 
 # ---------- capitals ----------
 log('capitals…')
@@ -130,7 +146,8 @@ log(sum(map(len, caps.values())), 'capital statements for', len(caps), 'states')
 
 
 def resolve_caps(s, lst):
-    lo, hi = span[s]
+    # undated capitals belong to the state's main (longest) period on the map
+    lo, hi = max(segs.get(s) or [span[s]], key=lambda g: g[1] - g[0])
     # one entry per (capital, start)
     seen, uniq = set(), []
     for c in lst:
@@ -166,7 +183,8 @@ def resolve_caps(s, lst):
                 out.append([c['n'], c['c'][0], c['c'][1], a, b, c['q']])
     res = []
     for o in out:
-        f, t = max(lo, o[3]), min(hi, o[4])
+      for g0, g1 in segs.get(s) or [span[s]]:     # keep each capital inside a period on the map
+        f, t = max(g0, o[3]), min(g1, o[4])
         if f <= t:
             res.append([o[0], o[1], o[2], f, t, s, o[5]])
     return res
