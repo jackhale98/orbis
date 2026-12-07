@@ -512,3 +512,16 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 .life .none { font-size: 11px; fill: var(--ink-2); }
 .life .lifebar { opacity: .8; }
 .dated { font-size: 14px; margin: 2px 0 4px; }
+
+/* the Patchwork mark: frontiers inked in, then the states fill, then it fades and starts again */
+#splash { gap: 0; background: #0f2136; }
+#splash .pw { margin: 0 auto 22px; display: block; }
+#splash .logo { font-size: 34px; letter-spacing: .02em; padding-left: 0; color: #e6e9e1; }
+#splash .sub { color: rgba(230,233,225,.7); font-size: 15px; margin-top: 6px; }
+.pw .p { stroke-dasharray: 100; animation: pwdraw 2.8s ease-in-out infinite; }
+.pw .st { transform-box: fill-box; transform-origin: center; animation: pwstar 2.8s ease-in-out infinite; }
+@keyframes pwdraw { 0% { stroke-dashoffset: 100; fill-opacity: 0; opacity: 1 } 38% { stroke-dashoffset: 0; fill-opacity: 0 } 58% { fill-opacity: 1 } 86% { fill-opacity: 1; opacity: 1 } 100% { stroke-dashoffset: 0; fill-opacity: 1; opacity: 0 } }
+@keyframes pwstar { 0%, 50% { transform: scale(0); } 62% { transform: scale(1.25); } 70%, 86% { transform: scale(1); opacity: 1 } 100% { transform: scale(1); opacity: 0 } }
+#loading { display: inline-flex; align-items: center; gap: 8px; }
+#loading .pw { flex: none; }
+@media (prefers-reduced-motion: reduce) { .pw .p, .pw .st { animation: none; } }

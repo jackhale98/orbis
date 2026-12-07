@@ -531,10 +531,11 @@ function setLabelFilters(ci, y) {
 }
 
 let loadingT = null;
+const LOADING_MARK = `<svg class="pw" viewBox="-46 -46 92 92" width="22" height="22" aria-hidden="true"><clipPath id="cl"><circle r="40"/></clipPath><g clip-path="url(#cl)" stroke="#0f2136" stroke-width="2.2" stroke-linejoin="round"><path class="p" pathLength="100" d="M-42 -42 H6 L2 -18 L-14 -8 L-42 -12 Z" fill="#7fa7c9" style="animation-delay:0.00s"/><path class="p" pathLength="100" d="M6 -42 H42 V-4 L18 2 L2 -18 Z" fill="#b9a76a" style="animation-delay:0.18s"/><path class="p" pathLength="100" d="M-42 -12 L-14 -8 L-8 14 L-26 30 L-42 26 Z" fill="#8f86c2" style="animation-delay:0.36s"/><path class="p" pathLength="100" d="M-14 -8 L2 -18 L18 2 L12 22 L-8 14 Z" fill="#6fa39b" style="animation-delay:0.54s"/><path class="p" pathLength="100" d="M18 2 L42 -4 V42 H20 L12 22 Z" fill="#c78f7e" style="animation-delay:0.72s"/><path class="p" pathLength="100" d="M-42 26 L-26 30 L-8 14 L12 22 L20 42 H-42 Z" fill="#9fb98a" style="animation-delay:0.90s"/></g><circle r="40" fill="none" stroke="#e6e9e1" stroke-width="3.2"/><path class="st" d="M-0.5 -7.5 L1.6 -1.9 L7.6 -1.9 L2.8 1.7 L4.6 7.4 L-0.5 4 L-5.6 7.4 L-3.8 1.7 L-8.6 -1.9 L-2.6 -1.9 Z" fill="#fff" stroke="#0f2136" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 function showLoading(on, text, delay = 250) {
   clearTimeout(loadingT);
   // only mention it if it takes a noticeable moment
-  if (on) loadingT = setTimeout(() => { const el = $('#loading'); el.textContent = text || `Drawing the borders of ${yStr(S.year)}…`; el.hidden = false; }, delay);
+  if (on) loadingT = setTimeout(() => { const el = $('#loading'); el.innerHTML = LOADING_MARK + esc(text || `Drawing the borders of ${yStr(S.year)}…`); el.hidden = false; }, delay);
   else $('#loading').hidden = true;
 }
 
