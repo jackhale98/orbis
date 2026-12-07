@@ -322,7 +322,21 @@ for b in by_state('''SELECT ?s ?p ?o WHERE {
     succ[s][0 if p in ('P1365', 'P155') else 1].add(o)
 log(len(succ), 'states with recorded predecessors or successors')
 
-json.dump({'t': titles, 'p': rulers, 's': {k: [sorted(v[0]), sorted(v[1])] for k, v in succ.items()}},
+# ---------- the dates historians give (inception / dissolution) ----------
+log('founding and end dates…')
+dates = {}
+for b in by_state('''SELECT ?s ?st ?en WHERE {
+  VALUES ?s { VALS }
+  OPTIONAL { ?s wdt:P571 ?st } OPTIONAL { ?s wdt:P576 ?en }
+}''', ids, soft=True):
+    s = qid(b['s']['value']); f, t = year(val(b, 'st')), year(val(b, 'en'))
+    d = dates.setdefault(s, [None, None])
+    if f is not None: d[0] = f if d[0] is None else min(d[0], f)
+    if t is not None: d[1] = t if d[1] is None else max(d[1], t)
+dates = {k: v for k, v in dates.items() if v[0] is not None or v[1] is not None}
+log(len(dates), 'states with recorded dates')
+
+json.dump({'d': dates, 't': titles, 'p': rulers, 's': {k: [sorted(v[0]), sorted(v[1])] for k, v in succ.items()}},
           open(os.path.join(ROOT, 'data', 'rulers.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
 json.dump({'c': sorted(capitals, key=lambda c: (c[5], c[3]))},
           open(os.path.join(ROOT, 'data', 'capitals.json'), 'w'), separators=(',', ':'), ensure_ascii=False)

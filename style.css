@@ -507,3 +507,8 @@ input, .wiki p { -webkit-user-select: text; user-select: text; }
 /* the sheet's visible part ends in rounded corners, collapsed or open (clip-path also clips the moving sheet in Safari) */
 #panel > #sheetwrap { clip-path: inset(0 0 0 0 round 0 0 14px 14px); margin-bottom: 6px; }
 #sheet { border-radius: 14px; }
+
+.life .end.s { text-anchor: start; } .life .end.e { text-anchor: end; }
+.life .none { font-size: 11px; fill: var(--ink-2); }
+.life .lifebar { opacity: .8; }
+.dated { font-size: 14px; margin: 2px 0 4px; }

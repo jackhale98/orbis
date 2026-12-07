@@ -373,9 +373,11 @@ function unloadChunk(c) {
   delete chunkReady[c]; delete onSets[c]; delete labelYear[c];
   S.hl = S.hl.filter((h) => h.src !== `b${c}`);
 }
-function evictChunks(cur) {
+// Free far-away eras, never the one being shown, the one the year now needs, or their neighbours.
+function evictChunks() {
+  const want = chunkOf(S.year), keep = new Set([want - 1, want, want + 1, S.chunk - 1, S.chunk, S.chunk + 1]);
   const loaded = Object.keys(chunkReady).map(Number).filter((c) => chunkReady[c]?.done);
-  const far = loaded.filter((c) => Math.abs(c - cur) > 1).sort((a, b) => (chunkUsed[a] || 0) - (chunkUsed[b] || 0));
+  const far = loaded.filter((c) => !keep.has(c)).sort((a, b) => (chunkUsed[a] || 0) - (chunkUsed[b] || 0));
   let n = loaded.length;
   while (n > MAX_LOADED && far.length) { unloadChunk(far.shift()); n--; }
 }
@@ -445,9 +447,10 @@ function loadChunk(ci) {
       'text-field': ['get', 'nm'], 'text-font': ['Open Sans Italic'], 'text-size': lblSize(8, 0.55), 'text-max-width': 7,
       'symbol-sort-key': ['-', 0, ['get', 'a']], 'text-padding': 2 }, paint: { ...halo, 'text-color': '#dfe4ee' } }, 'z-label');
     chunkReady[ci].done = true;
-    chunkUsed[ci] = chunkUsed[ci] || performance.now() - 1e6;
+    // the era the year needs counts as just used; a preloaded neighbour as used a while ago
+    chunkUsed[ci] = ci === chunkOf(S.year) ? performance.now() : chunkUsed[ci] || performance.now() - 1e6;
     if (S.chunk >= 0 && Math.abs(ci - S.chunk) <= 1) showChunks(S.chunk);
-    if (S.chunk >= 0) evictChunks(S.chunk);
+    evictChunks();
   })().catch((e) => { console.warn(e); diag(`era ${ci} failed: ${e?.message || e}`); delete chunkReady[ci]; }));
   return p;
 }
@@ -563,7 +566,7 @@ function applyYear(force) {
     S.chunk = ci;
     showChunks(ci);
     chunkUsed[ci] = performance.now();
-    evictChunks(ci);
+    evictChunks();
     idle(() => { loadChunk(ci + 1); loadChunk(ci - 1); });
     applyHighlight();
     if (S.sel) refreshSheetSoon();
@@ -1193,6 +1196,10 @@ function renderSel(update) {
     h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'People or region' : 'State'}, ${ylinks(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
     h += `<div class="sheet-sub life-cap">${lifeCaption(sel.n, y)}</div>`;
+    // where historians' dates differ from the map's (early borders change in coarse steps)
+    const hd = RUL?.d?.[nm[2]];
+    if (hd && ((hd[0] != null && Math.abs(hd[0] - sp[0]) > 10) || (hd[1] != null && Math.abs(hd[1] - sp[1]) > 10)))
+      h += `<div class="muted dated">Usually dated ${hd[0] != null ? ylink(hd[0]) : '?'} – ${hd[1] != null ? ylink(hd[1]) : 'today'}. The map’s dates are rounder because its borders change in steps${sp[0] < 0 ? ', a century at a time this far back' : ''}.</div>`;
     var PS = politySections(sel.n, y);
     h += PS.top;
     const wt = nm[1] || (sel.wiki ||= wikiTitle({ q: nm[2] || null, name: nm[0] }));
@@ -1963,7 +1970,7 @@ function lifeline(n, rulers, wars, y) {
   const [f, t] = spanByName[n], len = t - f + 1;
   const W = Math.round(Math.max(260, Math.min(640, innerWidth - 12) - 36));
   const X = (y) => ((y - f) / len) * W;
-  const band = rulers.length ? 18 : 0, top = band ? band + 6 : 2;
+  const band = rulers.length ? 18 : 0, top = band ? band + 6 : !wars.length ? 16 : 2;
   // wars into lanes
   const lanes = [], bars = [];
   for (const w of wars) {
@@ -1982,14 +1989,14 @@ function lifeline(n, rulers, wars, y) {
   });
   const st = tickStep(len); let ticks = '';
   for (let y = Math.ceil(f / st) * st; y <= t; y += st) {
-    const x = X(y); if (x < 18 || x > W - 18) continue;
+    const x = X(y); if (x < 52 || x > W - 52) continue;   // keep clear of the start and end years
     ticks += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${axis - 3}" y2="${axis}"/><text x="${x.toFixed(1)}" y="${axis + 12}">${yShort(y === 0 ? 1 : y)}</text>`;
   }
   return `<div class="life" data-n="${n}" data-f="${f}" data-t="${t}" data-w="${W}">
-    <svg viewBox="0 -2 ${W} ${H + 2}" preserveAspectRatio="none" style="aspect-ratio:${W}/${H + 2}">
-      ${cells}${bars.join('')}
+    <svg viewBox="0 -2 ${W} ${H + 2}" style="aspect-ratio:${W}/${H + 2}">
+      ${cells}${bars.join('')}${!rulers.length && !wars.length ? `<rect class="lifebar" x="0" y="${top + 1}" width="${W}" height="4" rx="1" style="fill:${polColor(n)}"/><text class="none" x="${W / 2}" y="${top - 3}">No rulers or wars recorded</text>` : ''}
       <line class="ax" x1="0" x2="${W}" y1="${axis}" y2="${axis}"/>${ticks}
-      <text class="end" x="0" y="${axis + 12}" text-anchor="start">${yShort(f)}</text><text class="end" x="${W}" y="${axis + 12}" text-anchor="end">${yShort(t)}</text>
+      <text class="end s" x="0" y="${axis + 12}">${yShort(f)}</text><text class="end e" x="${W}" y="${axis + 12}">${yShort(t)}</text>
       <g class="cur${y < f || y > t ? ' out' : ''}" transform="translate(${(((Math.max(f, Math.min(t, y)) - f + 0.5) / len) * W).toFixed(1)},0)"><line y1="-2" y2="${axis}"/><path d="M-4,-2 L4,-2 L0,3 Z"/></g>
     </svg></div>`;
 }
