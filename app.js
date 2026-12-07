@@ -1181,7 +1181,7 @@ const warItem = (w, y, exclude, cls) => {
 function setSheetHead() {
   const el = $('#sheet-head'); if (!el || !S.sel) return;
   let yrs = '';
-  if (S.sel.type === 'polity') yrs = span(spanByName[S.sel.n][0], spanByName[S.sel.n][1]);
+  if (S.sel.type === 'polity') yrs = isPeople(S.sel.n) ? '' : span(spanByName[S.sel.n][0], spanByName[S.sel.n][1]);
   el.innerHTML = esc(selLabel(S.sel)) + (yrs ? `<i>${esc(yrs)}</i>` : '');
 }
 function renderSel(update) {
@@ -1194,11 +1194,14 @@ function renderSel(update) {
     const rowsNow = polityRowsNow(sel.n);
     const memberOf = rowsNow.map((i) => P.rows[i][8]).find((m) => m >= 0);
     const kd = P.rows[sel.row][3];
-    h += `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : kd === 3 ? 'People or region' : 'State'}, ${ylinks(sp[0], sp[1])}</div>`;
+    h += kd === 3 || isPeople(sel.n)
+      ? `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>People or region</div>`
+      : `<div class="kicker"><span class="dot" style="background:${PALETTE[P.rows[sel.row][4]]}"></span>${kd === 1 ? 'Empire' : 'State'}, ${ylinks(sp[0], sp[1])}</div>`;
     h += `<div class="sheet-title">${esc(nm[0])}</div>`;
     h += `<div class="sheet-sub life-cap">${lifeCaption(sel.n, y)}</div>`;
     // where historians' dates differ from the map's (early borders change in coarse steps)
-    const hd = RUL?.d?.[nm[2]];
+    if (isPeople(sel.n)) h += `<div class="muted dated">This outline comes from snapshot maps of particular years, so it shows where the people were at those dates, not when they lived; most lived there long before and after.</div>`;
+    const hd = isPeople(sel.n) ? null : RUL?.d?.[nm[2]];
     if (hd && ((hd[0] != null && Math.abs(hd[0] - sp[0]) > 10) || (hd[1] != null && Math.abs(hd[1] - sp[1]) > 10)))
       h += `<div class="muted dated">Usually dated ${hd[0] != null ? ylink(hd[0]) : '?'} – ${hd[1] != null ? ylink(hd[1]) : 'today'}. The map’s dates are rounder because its borders change in steps${sp[0] < 0 ? ', a century at a time this far back' : ''}.</div>`;
     var PS = politySections(sel.n, y);
@@ -2008,7 +2011,23 @@ function lifeCursor(el, y) {
   for (const b of el.querySelectorAll('[data-w]')) b.classList.toggle('on', +b.dataset.a <= y && +b.dataset.b >= y);
 }
 // The line under the title: who ruled, from where, that year.
+// Peoples and regions come from snapshot maps (historical-basemaps): their "years" are only
+// which snapshots show them, never when the people lived. Describe them that way.
+const isPeople = (n) => P.rows[firstRow[n]]?.[3] === 3;
+function mapYears(n) {
+  const ys = [...new Set(P.rows.filter((r) => r[0] === n).map((r) => r[1]))].sort((a, b) => a - b);
+  return ys;
+}
+function onMapsText(n, short) {
+  const ys = mapYears(n);
+  if (ys.length === 1) return short ? `${yShort(ys[0])} map` : `on the map of ${yStr(ys[0])}`;
+  return short ? `maps ${yShort(ys[0])}–${yShort(ys[ys.length - 1])}` : `on the maps of ${yStr(ys[0])} to ${yStr(ys[ys.length - 1])}`;
+}
 function lifeCaption(n, y) {
+  if (isPeople(n)) {
+    const [f, t] = spanByName[n];
+    return y < f || y > t ? `Not on the map of ${esc(yStr(y))}; shown ${esc(onMapsText(n))}` : `<b>${esc(yStr(y))}</b> — shown ${esc(onMapsText(n))}`;
+  }
   const [f, t] = spanByName[n];
   if (y < f || y > t) return `Not on the map in ${esc(yStr(y))} — ${y < f ? 'appears' : 'last mapped'} in ${ylink(y < f ? f : t)}`;
   const parts = [];
@@ -2039,11 +2058,12 @@ function succession(n) {
   }
   // one entry per name (a realm and its core land share one)
   for (const mp of [pre, suc]) { const seen = new Set(); for (const m of [...mp.keys()]) { const k = P.names[m][0]; if (seen.has(k)) mp.delete(m); else seen.add(k); } }
-  const chip = (m, y) => `<button class="chip" data-act="goto:${m}:${y}"><i style="background:${polColor(m)}"></i>${esc(P.names[m][0])} <span class="cy">${esc(span(spanByName[m][0], spanByName[m][1]))}</span></button>`;
+  const chip = (m, y) => `<button class="chip" data-act="goto:${m}:${y}"><i style="background:${polColor(m)}"></i>${esc(P.names[m][0])} <span class="cy">${esc(isPeople(m) ? onMapsText(m, true) : span(spanByName[m][0], spanByName[m][1]))}</span></button>`;
   const clampTo = (m, y) => Math.max(spanByName[m][0], Math.min(spanByName[m][1], y));
   let h = '';
-  if (pre.size) h += `<div class="succ"><span class="lbl">Preceded by</span>${[...pre.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, f - 1))).join('')}</div>`;
-  if (suc.size && t < MAX_Y) h += `<div class="succ"><span class="lbl">Succeeded by</span>${[...suc.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, t + 1))).join('')}</div>`;
+  const pl = isPeople(n), lb = pl ? 'Earlier maps show here' : 'Preceded by', la = pl ? 'Later maps show here' : 'Succeeded by';
+  if (pre.size) h += `<div class="succ"><span class="lbl">${lb}</span>${[...pre.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, f - 1))).join('')}</div>`;
+  if (suc.size && t < MAX_Y) h += `<div class="succ"><span class="lbl">${la}</span>${[...suc.keys()].slice(0, 6).map((m) => chip(m, clampTo(m, t + 1))).join('')}</div>`;
   return h;
 }
 // A long list shows a window around "now" until the reader asks for all of it.
@@ -2061,7 +2081,7 @@ function politySections(n, y) {
   let top = '', rest = '';
   if (!ready) return { top: `<div class="empty">Loading rulers and history…</div>`, rest: '' };
   const rulers = rulersOf(n), wars = lifeWars(n);
-  top += lifeline(n, rulers, wars, y);
+  if (!isPeople(n)) top += lifeline(n, rulers, wars, y);
   top += succession(n);
   if (rulers.length) {
     const now = rulers.findIndex(([r]) => r[2] <= y && r[3] >= y), near = now >= 0 ? now : rulers.findIndex(([r]) => r[2] > y);
@@ -2080,7 +2100,7 @@ function politySections(n, y) {
     const capHere = CAPS ? capitalAt(n, Math.max(spanByName[n][0], Math.min(spanByName[n][1], y))) : -1;
     rest += `<div class="sec">This land through time</div><div class="muted note">Who held the heart of ${esc(nm)}${capHere >= 0 ? '' : ''}, from the earliest mapped years to today.</div>`
       + windowed('land', lin, now < 0 ? lin.findIndex((e) => e[0] === n) : now, (e, j) => itemHTML({ act: `goto:${e[0]}:${Math.max(e[1], Math.min(e[2], y))}`, color: polColor(e[0]),
-        t1: P.names[e[0]][0], t2: e[3] >= 0 && P.names[e[3]][0] !== P.names[e[0]][0] ? 'part of ' + P.names[e[3]][0] : '', yr: span(e[1], e[2]),
+        t1: P.names[e[0]][0], t2: e[3] >= 0 && P.names[e[3]][0] !== P.names[e[0]][0] ? 'part of ' + P.names[e[3]][0] : '', yr: isPeople(e[0]) ? onMapsText(e[0], true) : span(e[1], e[2]),
         cls: (P.names[e[0]][0] === nm ? 'self' : '') + (j === now ? ' now' : '') }), 'to the present', 10);
   }
   return { top, rest };
@@ -2386,7 +2406,7 @@ $('#about').addEventListener('click', (e) => e.target.id === 'about' && ($('#abo
 let searchIndex = null;
 function buildSearch() {
   const items = [];
-  P.names.forEach((nm, n) => { const sp = spanByName[n]; if (sp[0] !== Infinity && P.rows.some((r) => r[0] === n && r[3] !== 2)) items.push({ k: 'p', n, label: nm[0], s: norm(nm[0]), yr: span(sp[0], sp[1]), w: 2 }); });
+  P.names.forEach((nm, n) => { const sp = spanByName[n]; if (sp[0] !== Infinity && P.rows.some((r) => r[0] === n && r[3] !== 2)) items.push({ k: 'p', n, label: nm[0], s: norm(nm[0]), yr: isPeople(n) ? onMapsText(n, true) : span(sp[0], sp[1]), w: 2 }); });
   if (E) {
     E.wars.forEach((w, i) => items.push({ k: 'w', i, label: w[1], s: norm(w[1]), yr: span(w[2], w[3]), w: 1 + w[4] / 50 }));
     E.battles.forEach((b, i) => b[6] >= 3 && items.push({ k: 'b', i, label: b[1], s: norm(b[1]), yr: yStr(b[2]), w: b[6] / 50 }));
