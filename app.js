@@ -1246,7 +1246,7 @@ function renderSel(update) {
     const wkey = (otherPeriod ? 'p2:' : '') + (nm[1] || 'n:' + nm[0]);
     h += `<div data-wiki="${esc(wkey)}">${keepWiki && keepWiki.dataset.wiki === wkey ? keepWiki.innerHTML : wikiBlock(wt, otherPeriod ? null : nm[2])}</div>`;
     const mem = realmMembers(sel.n, y);
-    if (mem.length) h += `<div class="sec">Realm in ${esc(yStr(y))} (${mem.length + 1} territories)</div><div class="chips">${mem.slice(0, 24).map((m) => `<button class="chip" data-act="name:${m}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === m)?.[4] || 0]}"></i>${esc(P.names[m][0])}</button>`).join('')}${mem.length > 24 ? `<span class="chip ghost">+${mem.length - 24}</span>` : ''}</div>`;
+    if (mem.length) h += `<div class="sec">Realm in ${esc(yStr(y))}: ${mem.length} other ${mem.length === 1 ? 'territory' : 'territories'}</div><div class="chips">${mem.slice(0, 24).map((m) => `<button class="chip" data-act="name:${m}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === m)?.[4] || 0]}"></i>${esc(P.names[m][0])}</button>`).join('')}${mem.length > 24 ? `<span class="chip ghost">+${mem.length - 24}</span>` : ''}</div>`;
     const wars = polityWars(sel, y);
     const self = new Set([nm[0], memberOf != null ? P.names[memberOf][0] : '']);
     h += `<div class="sec">At war in ${esc(yStr(y))}</div>`;
