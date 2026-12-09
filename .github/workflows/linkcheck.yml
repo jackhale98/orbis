@@ -15,7 +15,7 @@ jobs:
       - run: python3 build/linkcheck.py
       - name: Publish the report to the linkcheck branch
         run: |
-          mkdir out && cp build/cache/linkcheck* out/ && cd out
+          mkdir out && cp build/cache/linkcheck* build/cache/linkfind* out/ 2>/dev/null || true; cp build/cache/linkcheck* out/ && cd out
           git init -q -b linkcheck
           git config user.name "orbis-bot"
           git config user.email "orbis-bot@users.noreply.github.com"
