@@ -1274,8 +1274,7 @@ function renderSel(update) {
     const hdSeg = hd && segs.find(([f, t]) => (hd[0] ?? -1e9) <= t && (hd[1] ?? 1e9) >= f);
     if (hd && segs.length > 1 && hdSeg && hdSeg !== cs)
       h += `<div class="muted dated">The map uses this name for separate periods. Wikidata’s dates, ${hd[0] != null ? ylink(hd[0]) : '?'} – ${hd[1] != null ? ylink(hd[1]) : 'today'}, belong to the ${hdSeg[0] < cs[0] ? 'earlier' : 'later'} one; this period may be a different state of the same name.</div>`;
-    else if (hd && ((hd[0] != null && Math.abs(hd[0] - cs[0]) > 10) || (hd[1] != null && Math.abs(hd[1] - cs[1]) > 10)))
-      h += `<div class="muted dated">Usually dated ${hd[0] != null ? ylink(hd[0]) : '?'} – ${hd[1] != null ? ylink(hd[1]) : 'today'}. The map’s dates are rounder because its borders change in steps${sp[0] < 0 ? ', a century at a time this far back' : ''}.</div>`;
+    else if (hd) h += datedNote(sel.n, hd, cs);
     var PS = politySections(sel.n, y);
     h += PS.top;
     // in a period that isn't the one the Wikidata entry describes, look the name up afresh
@@ -2163,6 +2162,36 @@ function lifeCaption(n, y) {
 }
 // Predecessors / successors: shapes that held its land the year before / after (computed
 // from the borders), plus "replaces" / "replaced by" recorded on Wikidata.
+// Why Wikidata's dates for a state differ from the map's, case by case.
+function datedNote(n, hd, cs) {
+  const [f, t] = hd, [a, b] = cs, endT = t ?? MAX_Y;
+  const dStart = f == null ? 0 : a - f, dEnd = endT - b;   // positive: Wikidata reaches further
+  if (Math.abs(dStart) <= 10 && Math.abs(dEnd) <= 10) return '';
+  const usual = `Usually dated ${f != null ? ylink(f) : '?'} – ${t != null ? ylink(t) : 'today'}.`;
+  // dates that barely overlap the map's: Wikidata's entry is probably a different state of this name
+  const lo = Math.max(f ?? a, a), hi = Math.min(endT, b), shorter = Math.min(b - a, endT - (f ?? a)) + 1;
+  if (hi - lo + 1 < 0.25 * shorter)
+    return `<div class="muted dated">Wikidata dates a state of this name ${f != null ? ylink(f) : '?'} – ${t != null ? ylink(t) : 'today'}, which hardly overlaps the map’s, so that entry and the summary below may be about a different state with the same name.</div>`;
+  const slack = a < -500 ? 100 : 30;   // early borders move a century at a time
+  if (Math.abs(dStart) <= slack && Math.abs(dEnd) <= slack)
+    return `<div class="muted dated">${usual} The map’s dates are rounder because its borders change in steps${a < 0 ? ', a century at a time this far back' : ''}.</div>`;
+  // whose land the map shows instead, from the lineage of the same ground
+  const top = (tbl, y) => (linGet(tbl, n) || []).filter(([m]) => P.names[m][0] !== P.names[n][0] && spanByName[m][0] <= y && spanByName[m][1] >= y)
+    .sort((x, z) => z[1] - x[1])[0]?.[0];
+  const go = (m, y) => { const nm = P.names[m][0];
+    const the = /^(the |al-)/i.test(nm) ? '' : /^(kingdom|empire|duchy|grand|county|sultanate|republic|house|caliphate|khanate|principality|emirate|margraviate|electorate|confederation|united|holy|dutch|british|french|spanish|portuguese|ottoman|austrian|russian|mughal|danish|swedish)\b|\b(empire|kingdom|dynasty|sultanate|confederation|republic|khanate|caliphate|union|indies|states|raj|commonwealth|federation)$/i.test(nm) ? 'the ' : '';
+    return `${the}<a href="#" data-act="goto:${m}:${y}">${esc(nm)}</a>`; };
+  const out = [usual];
+  if (dStart > slack) {
+    const m = top(LIN.b, a - 1);
+    out.push(m != null ? `Before ${ylink(a)} the map gives its land to ${go(m, a - 1)}.` : `The map only shows it from ${ylink(a)}.`);
+  } else if (dStart < -slack) out.push(`The map shows this name from ${ylink(a)}, earlier than it is usually dated.`);
+  if (dEnd > slack && b < MAX_Y) {
+    const m = top(LIN.a, b + 1);
+    out.push(`${m != null ? `From ${ylink(b + 1)} the map gives its land to ${go(m, b + 1)}` : `The map stops showing it after ${ylink(b)}`}, though it lasted, at least in name, ${t != null ? 'until ' + ylink(t) : 'to this day'}.`);
+  } else if (dEnd < -slack) out.push(`The map keeps the name until ${b >= MAX_Y ? 'today' : ylink(b)} for the state that carried on after ${ylink(t)}.`);
+  return `<div class="muted dated">${out.join(' ')}</div>`;
+}
 function succession(n) {
   const nm = P.names[n][0], [f, t] = spanByName[n], q = P.names[n][2];
   const pre = new Map(), suc = new Map();
