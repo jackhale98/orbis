@@ -1281,14 +1281,14 @@ function renderSel(update) {
     }
   } else if (sel.type === 'cap') {
     const c = CAPS[sel.id], ns = namesForQ(c[5]);
-    const n = ns.find((m) => spanByName[m][0] <= c[4] && spanByName[m][1] >= c[3]) ?? ns[0];
+    const n = c[7] ?? ns.find((m) => spanByName[m][0] <= c[4] && spanByName[m][1] >= c[3]) ?? ns[0];
     h += `<div class="kicker"><span class="dot cap"></span>Capital, ${ylinks(c[3], c[4])}</div><div class="sheet-title">${esc(c[0])}</div>`;
     const ci = cityNear(c[1], c[2], c[0]), cp = ci >= 0 ? popAt(CITIES[ci][3], y) : 0;
     h += `<div class="sheet-sub">${n != null ? `Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a>` : ''}${ci >= 0 ? `${n != null ? '; ' : ''}${cp > 0 ? `about ${fmtPop(cp)} people in ${esc(yStr(y))}` : `no population estimate for ${esc(yStr(y))}`}` : ''}</div>`;
     if (ci >= 0) h += sparkline(CITIES[ci][3], y) + `<button class="more" data-act="city:${ci}">${esc(CITIES[ci][0])} as a city: population over time ›</button>`;
     sel.wiki ||= wikiTitle({ q: c[6] || null, name: c[0] });
     h += `<div data-wiki="cap:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'cap:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
-    const all = capsByQ.get(c[5]) || [];
+    const all = (n != null ? capsOf(n) : capsByQ.get(c[5]) || []).filter((i, k, arr) => arr.findIndex((j) => CAPS[j][0] === CAPS[i][0] && CAPS[j][3] === CAPS[i][3]) === k).sort((x, z) => CAPS[x][3] - CAPS[z][3]);
     if (all.length > 1) h += `<div class="sec">Capitals of ${n != null ? esc(P.names[n][0]) : 'this state'}</div>` + all.map((i) => itemHTML({ act: 'cap:' + i, color: '#fff', t1: CAPS[i][0], yr: span(CAPS[i][3], CAPS[i][4]), cls: i === sel.id ? 'now' : '' })).join('');
   } else if (sel.type === 'road') {
     const p = sel.p;
@@ -1962,7 +1962,7 @@ const fmtPop = (p) => (p >= 1e6 ? (p / 1e6).toFixed(p >= 1e7 ? 0 : 1) + ' millio
 /* ---------------- a state through time: rulers & capitals (Wikidata), what came before and
    after, who held its heartland (computed from the borders), Roman roads (Itiner-e) and
    population density (HYDE) ---------------- */
-let RUL = null, LIN = null, CAPS = null, capsByQ = new Map();
+let RUL = null, LIN = null, CAPS = null, capsByQ = new Map(), capsByN = new Map();
 const lazy = (u) => { let p = null; return () => (p ||= fetchJSON(u).catch(() => null)); };
 const lazyT = (u, label) => { let p = null; return () => (p ||= trackLoad(label, fetchJSON(u)).catch(() => null)); };
 const loadRulers = lazyT('data/rulers.json', 'Rulers and recorded successions'), loadLineage = lazyT('data/lineage.json', 'Who held each land over time');
@@ -2002,8 +2002,13 @@ function rulersOf(n) {
   return list.map((r, i) => [r, i]).filter(([r]) => r[3] >= f - 1 && r[2] <= t + 1);
 }
 const rulerAt = (rs, y) => { let best = null; for (const x of rs) if (x[0][2] <= y && x[0][3] >= y) best = x; return best; };
+// a capital belongs to one mapped polity (index 7) when the data says so, else to its Wikidata id
+function capsOf(n) {
+  const own = twins(n).flatMap((m) => capsByN.get(m) || []);
+  return own.length || capsByN.size ? own : capsByQ.get(P.names[n][2]) || [];
+}
 function capitalAt(n, y) {
-  const ix = capsByQ.get(P.names[n][2]) || [];
+  const ix = capsOf(n);
   for (const i of ix) if (CAPS[i][3] <= y && CAPS[i][4] >= y) return i;
   return -1;
 }
@@ -2281,9 +2286,12 @@ function addCapitalLayers() {
     'text-size': 11.5, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8 },
     paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(10,14,18,.9)', 'text-halo-width': 1.3 } }, 'kev-lbl');
   trackLoad('Capitals', fetchJSON('data/capitals.json')).then((d) => {
-    CAPS = d.c; capsByQ = new Map();
-    CAPS.forEach((c, i) => { let a = capsByQ.get(c[5]); if (!a) capsByQ.set(c[5], (a = [])); a.push(i); });
-    map.getSource('capitals').setData(FC(CAPS.map((c, i) => pt([c[1], c[2]], { i, f: c[3], t: c[4], s: c[5], nm: c[0] }))));
+    CAPS = d.c; capsByQ = new Map(); capsByN = new Map();
+    CAPS.forEach((c, i) => {
+      let a = capsByQ.get(c[5]); if (!a) capsByQ.set(c[5], (a = [])); a.push(i);
+      if (c[7] != null) { let b = capsByN.get(c[7]); if (!b) capsByN.set(c[7], (b = [])); b.push(i); }
+    });
+    map.getSource('capitals').setData(FC(CAPS.map((c, i) => pt([c[1], c[2]], { i, f: c[3], t: c[4], s: c[5], n: c[7] ?? -1, nm: c[0] }))));
     refreshCapitals();
     if (S.sel?.type === 'polity') renderSel(true);
   }).catch(() => {});
@@ -2293,8 +2301,11 @@ function refreshCapitals() {
   const y = S.year, inYear = ['all', ['<=', ['get', 'f'], y], ['>=', ['get', 't'], y]];
   map.setFilter('cap-dot', inYear);
   map.setFilter('cap-lbl', inYear);
+  // the selected polity's own capital(s): by polity when the data names one, else by Wikidata id
+  const sn = S.sel?.type === 'polity' ? S.sel.n : S.sel?.type === 'ruler' ? S.sel.n : S.sel?.type === 'cap' && CAPS ? CAPS[S.sel.id][7] ?? null : null;
   const q = S.sel?.type === 'polity' ? P.names[S.sel.n][2] || '' : S.sel?.type === 'cap' && CAPS ? CAPS[S.sel.id][5] : S.sel?.type === 'ruler' ? S.sel.q : '';
-  map.setFilter('cap-sel', ['all', inYear, ['==', ['get', 's'], q || '—']]);
+  const ns = sn != null && P ? twins(sn) : [];
+  map.setFilter('cap-sel', ['all', inYear, ['any', ['in', ['get', 'n'], ['literal', ns.length ? ns : [-2]]], ['all', ['==', ['get', 'n'], -1], ['==', ['get', 's'], q || '—']]]]);
 }
 
 /* ---- Roman roads ---- */

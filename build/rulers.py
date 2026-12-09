@@ -5,7 +5,7 @@ Runs in GitHub Actions (needs open internet). Reads data/polities.json (for the 
 ids and year spans of the mapped polities) and writes:
   data/rulers.json    {"t": [titles], "p": {qid: [[name, personQid, from, to, title], ...]},
                        "s": {qid: [[replaces...], [replaced by...]]}}
-  data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid, capitalQid], ...]}
+  data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid, capitalQid, polity name index], ...]}
 
 Rulers come from the office a state names as its head of state (P1906, e.g. "King of France")
 and everyone who held it (P39, with start/end dates), plus direct head-of-state statements
@@ -209,6 +209,75 @@ for s, lst in caps.items():
     capitals.extend(merge_same_place(resolve_caps(s, lst)))
 log(len(capitals), 'capital periods')
 
+
+# ---------- keep each capital to the years its state actually holds it on the map ----------
+# Wikidata often lists a state's capitals with no dates, and several mapped polities can share
+# one Wikidata entry (Northern and Southern Song are both "Song dynasty"). So: for every polity
+# with that id, a capital counts only in years when the polity's own territory covers it; and
+# when a polity has more than one capital left, one that is the ONLY capital of a sibling
+# polity goes to that sibling (Lin'an to the Southern Song, Bianliang to the Northern).
+def by_territory(capitals):
+    import glob
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import topo
+    from shapely.geometry import Point
+    geom = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, 'data', 'borders', 'c*.topo.json'))):
+        for props, g in topo.features(path):
+            geom.setdefault(props['i'], g)
+    rows_of = defaultdict(list)                       # name index -> row indices
+    for i, r_ in enumerate(P['rows']):
+        if r_[3] != 2 and i in geom:
+            rows_of[r_[0]].append(i)
+    names_of = defaultdict(list)
+    for n_, nm_ in enumerate(P['names']):
+        if nm_[2] and rows_of.get(n_):
+            names_of[nm_[2]].append(n_)
+    out = []
+    for c in capitals:
+        name, lon, lat, f, t, s, cq = c
+        pt = Point(lon, lat).buffer(0.3)
+        for n_ in names_of.get(s, []):
+            yrs = []
+            for i in rows_of[n_]:
+                r_ = P['rows'][i]
+                a, b = max(f, r_[1]), min(t, r_[2])
+                if a <= b and geom[i].intersects(pt):
+                    yrs.append((a, b))
+            merged = []
+            for a, b in sorted(yrs):
+                if merged and a <= merged[-1][1] + 6:
+                    merged[-1][1] = max(merged[-1][1], b)
+                else:
+                    merged.append([a, b])
+            for a, b in merged:
+                out.append([name, lon, lat, a, b, s, cq, n_])
+    # sibling rule
+    by_name = defaultdict(list)
+    for o in out:
+        by_name[o[7]].append(o)
+    sole = defaultdict(set)                            # qid -> capitals that are some sibling's only one
+    for n_, lst in by_name.items():
+        if len({o[6] for o in lst}) == 1:
+            sole[P['names'][n_][2]].add(lst[0][6])
+    keep = []
+    for n_, lst in by_name.items():
+        caps_here = {o[6] for o in lst}
+        if len(caps_here) > 1:
+            q_ = P['names'][n_][2]
+            mine_only = {cq for cq in caps_here if cq not in sole[q_]}
+            if mine_only:                              # give siblings' sole capitals back to them
+                lst = [o for o in lst if o[6] in mine_only]
+        keep.extend(lst)
+    log(len(capitals), 'capital periods ->', len(keep), 'after checking territory')
+    return keep
+
+
+try:
+    capitals = by_territory(capitals)
+except Exception as e:                                  # never lose capitals over this step
+    log('territory check skipped:', e)
+
 # ---------- heads of state ----------
 log('offices…')
 offices = defaultdict(set)      # office -> states
@@ -361,5 +430,6 @@ json.dump({'c': sorted(capitals, key=lambda c: (c[5], c[3]))},
 for f in ('rulers.json', 'capitals.json'):
     log(f, os.path.getsize(os.path.join(ROOT, 'data', f)), 'bytes')
 # spot checks
+print('Song capitals:', [c for c in capitals if c[5] == 'Q7462'])
 for q, n in (('Q70972', 'Kingdom of France'), ('Q2277', 'Roman Empire'), ('Q12544', 'Byzantine Empire'), ('Q12560', 'Ottoman Empire')):
     print(n, (rulers.get(q) or [])[:4], [c for c in capitals if c[5] == q][:3])
