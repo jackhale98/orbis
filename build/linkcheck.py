@@ -106,4 +106,27 @@ with open(os.path.join(ROOT, 'build/cache/linkcheck.txt'), 'w') as fh:
         for o in s['others']:
             if o['label']:
                 fh.write(f"   other {o['qid']}: {o['label']} | {o['desc']} | enwiki={o['enwiki']} | {', '.join(o['p31'][:3])} | inc {o['inception']} dis {o['dissolved']} start {o['start']} end {o['end']}\n")
+# candidate replacements for links judged wrong by hand (build/link_queries.json: name -> searches)
+qf = os.path.join(ROOT, 'build/link_queries.json')
+if os.path.exists(qf):
+    Q = json.load(open(qf)); found = {}
+    for name, searches in Q.items():
+        ids = []
+        for term in searches:
+            d = get({'action': 'wbsearchentities', 'search': term, 'language': 'en', 'limit': 6, 'type': 'item'})
+            ids += [x['id'] for x in d.get('search', []) if x['id'] not in ids]
+            time.sleep(0.2)
+        found[name] = ids
+    E2 = entities(sorted({i for v in found.values() for i in v}))
+    tl3 = entities(sorted({t for e in E2.values() for t in summary(e)['p31']} - set(tname)))
+    tname.update({k: v.get('labels', {}).get('en', {}).get('value', k) for k, v in tl3.items()})
+    nmap = {nm[0]: (n, nm) for n, nm in enumerate(P['names'])}
+    with open(os.path.join(ROOT, 'build/cache/linkfind.txt'), 'w') as fh:
+        for name, ids in found.items():
+            n, nm = nmap.get(name, (None, [name, '', '']))
+            span = [min(years[n]), max(years[n])] if n in years else None
+            fh.write(f"\n## {name}  map {span}  now {nm[2]} ({nm[1]})\n")
+            for i in ids:
+                sm = summary(E2.get(i, {}))
+                fh.write(f"   {i}: {sm['label']} | {sm['desc']} | enwiki={sm['enwiki']} | {', '.join(tname.get(t, t) for t in sm['p31'][:4])} | inc {sm['inception']} dis {sm['dissolved']} start {sm['start']} end {sm['end']}\n")
 print('written')

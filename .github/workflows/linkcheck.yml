@@ -2,7 +2,7 @@ name: Check Wikidata links of states
 on:
   workflow_dispatch:
   push:
-    paths: ['build/linkcheck.py', '.github/workflows/linkcheck.yml']
+    paths: ['build/linkcheck.py', 'build/link_queries.json', '.github/workflows/linkcheck.yml']
 permissions:
   contents: write
 jobs:
