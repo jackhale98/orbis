@@ -1,0 +1,15 @@
+name: Check Wikidata links of states
+on:
+  workflow_dispatch:
+  push:
+    paths: ['build/linkcheck.py', '.github/workflows/linkcheck.yml']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python3 build/linkcheck.py
+      - uses: actions/upload-artifact@v4
+        with: { name: linkcheck, path: 'build/cache/linkcheck.*' }
