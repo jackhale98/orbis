@@ -5,7 +5,7 @@ on:
     - cron: '41 5 5 * *'   # monthly refresh
   push:
     branches: [main]
-    paths: [build/rulers.py, build/topo.py, .github/workflows/rulers.yml]
+    paths: [build/rulers.py, build/link_fixes.json, build/topo.py, .github/workflows/rulers.yml]
 permissions:
   contents: write
   actions: write

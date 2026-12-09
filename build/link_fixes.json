@@ -1,0 +1,22 @@
+{
+ "_about": "Corrections to Cliopatria's own Wikidata/Wikipedia links, applied by build/borders.py and build/apply_link_fixes.py. Only links checked by hand (build/linkcheck.py report) where the linked item is clearly another thing and the replacement's label, description and dates match the mapped state. Format: name -> [qid, enwiki title, reason].",
+ "Cuban Nationalists": ["Q133878465", "Republic of Cuba in Arms", "was linked to Fidel Castro (born 1926); mapped 1895-1899"],
+ "Barghawata Conference": ["Q808139", "Barghawata", "was linked to the city of Casablanca"],
+ "Kingdom of Thuringia": ["Q160892", "Thuringii", "was linked to Queen Basina of Thuringia"],
+ "Oghuz Turks": ["Q1099731", "Oghuz Yabgu State", "was linked to the legendary Oghuz Khagan; Oghuz Yabgu State is dated 750-1055, the map's exact years"],
+ "Livonian Conference": ["Q1064825", "Livonian Confederation", "was linked to the Livonian language"],
+ "Denmark-England": ["Q3281269", "North Sea Empire", "was linked to 'Danish attacks on Norman England' (after 1066); mapped 1040-1045, Harthacnut's union"],
+ "County of Berga": ["Q956729", "Counts of Berga", "was linked to the modern town of Berga"],
+ "County of Pallars Jussà": ["Q2068891", "County of Pallars Jussà", "was linked to the modern comarca"],
+ "County of Pallars Sobirà": ["Q2069303", "County of Pallars Sobirà", "was linked to the modern comarca"],
+ "Anurādhapura": ["Q1965597", "Anuradhapura kingdom", "was linked to the city"],
+ "Aquitaine": ["Q2990516", "Kingdom of Aquitaine", "was linked to the modern French region (1960-2015); mapped 629-895"],
+ "Grand Duchy of Kraków": ["Q11750541", "Duchy of Kraków", "was linked to the Austrian Grand Duchy (1846-1918); mapped 1279-1293"],
+ "County of Rosellón": ["Q1541813", "County of Roussillon", "was linked to the French province (1659-1790); mapped 896-1176"],
+ "County of Béarn": ["Q3137677", "Viscounty of Béarn", "was linked to the French province (1620-1790); mapped 1385-1452"],
+ "Kingdom of Pamplona": ["Q3446210", "Kingdom of Pamplona", "was linked to the later Kingdom of Navarre (1162-); mapped 825-865"],
+ "Ukrainian People's Republic": ["Q243610", "Ukrainian People's Republic", "was linked to the Ukrainian State (Skoropadsky's Hetmanate, 1918); mapped 1919"],
+ "Lower Egypt": ["Q232211", "First Intermediate Period of Egypt", "was linked to the Old Kingdom (ended c. 2216 BC); mapped 2200-2001 BC as a divided Egypt"],
+ "Sultanate of Terengganu": ["Q122179269", "Terengganu Sultanate", "was linked to the office 'Sultan of Terengganu'"],
+ "Sultanate of Selangor": ["Q140570478", "Selangor Sultanate", "was linked to the office 'Sultan of Selangor'"]
+}

@@ -247,6 +247,10 @@ prow = []
 for r in rows:
     lp = r['lp'] or (None, None)
     prow.append([r['n'], r['f'], r['t'], r['k'], r['c'], lp[0], lp[1], r['a'], r['m'], r['comp'], r['s']])
+# hand-checked corrections to the sources' own Wikidata links (build/link_fixes.json)
+sys.path.insert(0, os.path.join(ROOT, 'build'))
+from apply_link_fixes import apply as apply_link_fixes
+print(apply_link_fixes(names), 'links corrected', flush=True)
 json.dump({'chunks': CHUNKS, 'sources': credits,
            'fields': ['name', 'from', 'to', 'kind', 'color', 'lon', 'lat', 'area', 'member', 'components', 'source'],
            'names': names, 'rows': prow},
