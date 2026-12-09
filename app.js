@@ -1074,6 +1074,7 @@ function settle(st, after) {
 }
 function openSheet(html) {
   $('#sheet-body').innerHTML = html;
+  const st = S.peekNext ? 'peek' : 'open'; S.peekNext = false;
   // Android back (and browser back) closes the sheet instead of leaving the app
   if (sheetEl.hidden && !history.state?.sheet) history.pushState({ sheet: 1 }, '', location.hash);
   sheetEl.scrollTop = 0;
@@ -1081,10 +1082,12 @@ function openSheet(html) {
     sheetEl.hidden = false;
     moveSheet(sheetH() + 30, false);          // start just below the screen…
     sheetEl.getBoundingClientRect();          // …commit that position…
-    requestAnimationFrame(() => settle('open')); // …then slide up
-  } else settle('open');
+    requestAnimationFrame(() => settle(st)); // …then slide up
+  } else settle(st);
 }
 function setPeek(on) { settle(on ? 'peek' : 'open'); }
+// Content that arrives later (a summary, a picture) makes the sheet taller; keep a tucked sheet showing only its header.
+if (window.ResizeObserver) new ResizeObserver(() => { if (!sheetEl.hidden && sheetState === 'peek' && !S.sheetDrag) { moveSheet(restY('peek'), false); sheetVisible(); } }).observe(sheetEl);
 $('#sheet-peek').onclick = () => setPeek(sheetState !== 'peek');
 // How much of the sheet is on screen (for the map padding and the month rail).
 function sheetVisible() {
@@ -1105,7 +1108,7 @@ function sheetVisible() {
       // pulling down while the content is already scrolled to the top. Otherwise it's a scroll.
       const vertical = Math.abs(dy) > Math.abs(dx);
       mode = vertical && (fromHandle || sheetState === 'peek' || (dy > 0 && sheetEl.scrollTop <= 0)) ? 'drag' : 'scroll';
-      if (mode === 'drag') { y0 = y; base = sheetY; }
+      if (mode === 'drag') { y0 = y; base = sheetY; S.sheetDrag = true; }
     }
     if (mode !== 'drag') return;
     e?.cancelable && e.preventDefault();
@@ -1115,7 +1118,7 @@ function sheetVisible() {
   };
   const end = () => {
     if (!active) return;
-    active = false;
+    active = false; S.sheetDrag = false;
     if (mode !== 'drag') return;
     // where would it come to rest? (current position projected by the release speed)
     const proj = sheetY + vel * 180;
@@ -1139,7 +1142,7 @@ function sheetVisible() {
 })();
 // Keep the globe centred in the space above the timeline and the visible part of the sheet.
 const sheetPad = () => ({ bottom: sheetEl.hidden || sheetState === 'closed' ? 0 : Math.min(sheetVisible(), innerHeight * 0.5) * 0.85, top: 0, left: 0, right: 0 });
-function padMap() { map.easeTo({ padding: sheetPad(), duration: 340 }); }
+function padMap() { if (Date.now() < camLock) return; map.easeTo({ padding: sheetPad(), duration: 340 }); }
 addEventListener('popstate', () => { if (!$('#sheet').hidden) closeSheet(true); });
 function closeSheet(fromHistory) {
   if (!fromHistory && history.state?.sheet) { history.back(); return; } // popstate will close it
@@ -2434,27 +2437,106 @@ function pickWeighted(n, w) {
   for (let i = 0; i < n; i++) { r -= ws[i]; if (r <= 0) return i; }
   return n - 1;
 }
+// A random pick should say plainly what it found: the map frames the subject (a battle up close,
+// a war's whole theatre, a state's full extent), the sheet stays tucked down so the map shows,
+// a card at the top names it, and a ring pulses where it is.
+let camLock = 0;
+const unwrapLon = (lon, ref) => lon - 360 * Math.round((lon - ref) / 360);
+function boundsOf(boxes) {
+  const ref = boxes[0][0];
+  let w = 1e9, s = 90, e = -1e9, n = -90;
+  for (const [lon, lat, dlon = 0, dlat = 0] of boxes) {
+    const x = unwrapLon(lon, ref);
+    w = Math.min(w, x - dlon); e = Math.max(e, x + dlon);
+    s = Math.max(-85, Math.min(s, lat - dlat)); n = Math.min(85, Math.max(n, lat + dlat));
+  }
+  return [[w, s], [e, n]];
+}
+// a box around a polity's label point, sized from its area
+function areaBox(lon, lat, km2) {
+  const half = Math.sqrt(Math.max(km2, 2000)) * 0.62;
+  const dlat = Math.min(35, half / 111), dlon = Math.min(80, half / (111 * Math.max(0.2, Math.cos(lat * Math.PI / 180))));
+  return [lon, lat, dlon, dlat];
+}
+function frame(bounds, maxZoom, focus) {
+  camLock = Date.now() + 2600;
+  const peekShows = sheetEl.hidden ? 0 : sheetH() - peekOffset();
+  const pad = { top: Math.min(120, innerHeight * 0.2), bottom: Math.min(peekShows, innerHeight * 0.5) + 150, left: 30, right: 66 };
+  // Measure with no padding (the padding left by an open sheet would be added on top),
+  // then fly there while easing that padding away.
+  const zero = { top: 0, bottom: 0, left: 0, right: 0 }, was = map.getPadding();
+  map.jumpTo({ padding: zero });
+  const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom });
+  map.jumpTo({ padding: was });
+  if (!cam) return;
+  map.flyTo({ center: cam.center, zoom: Math.min(maxZoom, cam.zoom), padding: zero, speed: 1.4, curve: 1.5, essential: true });
+  map.once('moveend', () => { camLock = 0; if (focus) pulseAt(focus); });
+}
+function pulseAt(p) {
+  if (pulseAt.m) pulseAt.m.remove();
+  const el = document.createElement('div'); el.className = 'pulse'; el.innerHTML = '<i></i><i></i><i></i>';
+  pulseAt.m = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(p).addTo(map);
+  const m = pulseAt.m; setTimeout(() => { m.remove(); if (pulseAt.m === m) pulseAt.m = null; }, 4200);
+}
+function announce(kicker, title, color) {
+  const el = $('#reveal');
+  el.innerHTML = `<span class="rv-k"><span class="dot" style="background:${color}"></span>${esc(kicker)}</span><b>${esc(title)}</b>`;
+  el.hidden = false; document.body.classList.add('revealing'); el.classList.remove('out', 'in'); void el.offsetWidth; el.classList.add('in');
+  clearTimeout(announce.t);
+  announce.t = setTimeout(() => { el.classList.add('out'); announce.t = setTimeout(() => { el.hidden = true; el.classList.remove('in', 'out'); document.body.classList.remove('revealing'); }, 400); }, 5200);
+}
+$('#reveal').onclick = () => { $('#reveal').hidden = true; document.body.classList.remove('revealing'); if (!sheetEl.hidden) settle('open'); };
+const EV_ARTICLE = { revolution: 'A revolution or coup', disaster: 'A disaster', epidemic: 'An epidemic', exploration: 'A voyage of exploration', event: 'A historic event' };
+
 function randomMoment() {
   stopPlay();
   const roll = Math.random();
-  if (E && roll < 0.55 && E.wars.length) {
+  S.peekNext = true; setTimeout(() => { S.peekNext = false; });
+  if (E && roll < 0.5 && E.wars.length) {
     // a war with something to show, favouring well-documented ones
-    const i = pickWeighted(E.wars.length, (k) => { const w = E.wars[k]; return w[5] == null && w[7].length < 2 ? 0 : Math.sqrt(w[4] + 1); });
-    const W = E.wars[i]; setYear(W[2] + Math.floor(Math.random() * (W[3] - W[2] + 1))); applyYear(true);
-    return select({ type: 'war', id: i }, { fly: W[5] != null ? [W[5], W[6]] : null, zoom: 2.4 });
+    const i = pickWeighted(E.wars.length, (k) => { const w = E.wars[k]; return w.series || (w[5] == null && w[7].length < 2) ? 0 : Math.sqrt(w[4] + 1); });
+    const W = E.wars[i];
+    // a year with fighting in it if there is one
+    const by = warBattlesYear.get(i), ys = by ? [...by.keys()].filter((y) => y >= W[2] && y <= W[3]) : [];
+    const y = ys.length ? ys[Math.floor(Math.random() * ys.length)] : W[2] + Math.floor(Math.random() * (W[3] - W[2] + 1));
+    setYear(y); applyYear(true);
+    select({ type: 'war', id: i });
+    const locs = W[7].map((a) => locate(a, y)).filter((l) => l && l.p);
+    const hub = warHub(i, y, locs) || (locs[0] && locs[0].p);
+    if (hub) {
+      const near = [...locs.map((l) => l.p), ...((by && by.get(y)) || []).map((b) => [E.battles[b][3], E.battles[b][4]])]
+        .filter((p) => kmBetween(p, hub) < 3500);
+      frame(boundsOf([[hub[0], hub[1], 3, 2.2], ...near.map((p) => [p[0], p[1], 1.2, 0.9])]), 4.6, hub);
+    }
+    return announce(W[3] > W[2] ? `A war, ${span(W[2], W[3])}, seen in ${yStr(y)}` : `A war, ${yStr(y)}`, W[1], COL.war);
   }
-  if (E && roll < 0.68 && (E.events || []).length) {
-    const i = pickWeighted(E.events.length, (k) => Math.sqrt(E.events[k][6] + 1));
-    return doAct('event:' + i);
+  if (E && roll < 0.66 && (E.events || []).length) {
+    const i = pickWeighted(E.events.length, (k) => (E.events[k][2] < MIN_Y ? 0 : Math.sqrt(E.events[k][6] + 1))), ev = E.events[i];
+    setYear(ev[2]); applyYear(true);
+    select({ type: 'event', id: i });
+    frame(boundsOf([[ev[4], ev[5], 6, 4.5]]), 4.4, [ev[4], ev[5]]);
+    const [, kc] = EV_KIND[ev[8]] || EV_KIND.event;
+    return announce(`${EV_ARTICLE[ev[8]] || EV_ARTICLE.event}, ${ev[3] > ev[2] ? span(ev[2], ev[3]) : yStr(ev[2])}`, ev[1], kc);
   }
   if (E && roll < 0.82 && E.battles.length) {
-    const i = pickWeighted(E.battles.length, (k) => Math.sqrt(E.battles[k][6] + 1));
-    return doAct('battle:' + i);
+    const i = pickWeighted(E.battles.length, (k) => Math.sqrt(E.battles[k][6] + 1)), B = E.battles[i];
+    setYear(B[2], { month: B[8] || 0, force: true }); renderYearLabel(S.year); applyYear(true);
+    select({ type: 'battle', id: i });
+    frame(boundsOf([[B[3], B[4], 5, 3.8]]), 4.6, [B[3], B[4]]);
+    const war = B[5] != null && B[5] >= 0 ? E.wars[B[5]] : null;
+    const the = (t) => (/^(the |world war)/i.test(t) ? t : 'the ' + t);
+    return announce(war ? `A battle of ${the(war[1])}, ${yStr(B[2])}` : `A battle, ${yStr(B[2])}`, B[1], COL.battle);
   }
   // a polity at a random point in its history, favouring bigger and longer-lived ones
-  const i = pickWeighted(P.rows.length, (k) => { const r = P.rows[k]; return r[3] === 0 && r[5] != null ? Math.log10(r[7] + 10) * Math.sqrt(r[2] - r[1] + 1) : 0; });
+  const i = pickWeighted(P.rows.length, (k) => { const r = P.rows[k]; return r[3] <= 1 && r[5] != null && !isPeople(r[0]) ? Math.log10(r[7] + 10) * Math.sqrt(r[2] - r[1] + 1) : 0; });
   const r = P.rows[i]; setYear(r[1] + Math.floor(Math.random() * (r[2] - r[1] + 1))); applyYear(true);
-  select({ type: 'polity', n: r[0], row: i }, { fly: [r[5], r[6]], zoom: 2.8 });
+  select({ type: 'polity', n: r[0], row: i });
+  const rows = polityRowsNow(r[0]).filter((k) => P.rows[k][5] != null);
+  const boxes = (rows.length ? rows : [i]).map((k) => areaBox(P.rows[k][5], P.rows[k][6], P.rows[k][7]));
+  // centre on the biggest piece and leave out far-flung colonies that would shrink it to a dot
+  const big = (rows.length ? rows : [i]).sort((a, b) => P.rows[b][7] - P.rows[a][7])[0], c = [P.rows[big][5], P.rows[big][6]];
+  frame(boundsOf(boxes.filter((b) => kmBetween([b[0], b[1]], c) < 4000)), 5, c);
+  announce(`${r[3] === 1 ? 'An empire' : 'A state'} in ${yStr(S.year)}`, P.names[r[0]][0], PALETTE[r[4]]);
 }
 $('#btn-random').onclick = randomMoment;
 
