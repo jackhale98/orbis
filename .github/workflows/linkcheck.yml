@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['build/linkcheck.py', '.github/workflows/linkcheck.yml']
+permissions:
+  contents: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -11,5 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: python3 build/linkcheck.py
-      - uses: actions/upload-artifact@v4
-        with: { name: linkcheck, path: 'build/cache/linkcheck.*' }
+      - name: Publish the report to the linkcheck branch
+        run: |
+          mkdir out && cp build/cache/linkcheck* out/ && cd out
+          git init -q -b linkcheck
+          git config user.name "orbis-bot"
+          git config user.email "orbis-bot@users.noreply.github.com"
+          git add -A && git commit -q -m "Link check ($(date -u +%Y-%m-%d))"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" linkcheck
+        env:
+          GH_TOKEN: ${{ github.token }}
