@@ -7,7 +7,7 @@
 // - Wikipedia/Wikidata: network first, cache as fallback.
 // The full atlas is only fetched for offline use when the page asks ('warm'), which it does
 // some time after loading and only on a decent connection.
-const VERSION = 'orbis-v2';
+const VERSION = 'orbis-v1';
 const DATA_CACHE = 'orbis-data';
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), ms))]);
 const SHELL = [
