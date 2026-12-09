@@ -1,0 +1,1554 @@
+[
+ {
+  "n": 6,
+  "name": "Lower Egypt",
+  "wiki": "Old Kingdom of Egypt",
+  "qid": "Q177819",
+  "map": [
+   -2200,
+   -2001
+  ],
+  "wd": [
+   -2707,
+   -2216
+  ],
+  "inside": 0,
+  "gap": 16,
+  "linked": {
+   "label": "Old Kingdom of Egypt",
+   "desc": "period of Ancient Egypt in the 3rd millennium BC",
+   "enwiki": "Old Kingdom of Egypt",
+   "p31": [
+    "era",
+    "historical country",
+    "historical period"
+   ],
+   "inception": [
+    -2707
+   ],
+   "dissolved": [
+    -2216
+   ],
+   "start": [
+    -2707
+   ],
+   "end": [
+    -2216
+   ]
+  },
+  "others": [
+   {
+    "qid": "Q463871",
+    "label": "Lower Egypt",
+    "desc": "northernmost region of Egypt",
+    "enwiki": "Lower Egypt",
+    "p31": [
+     "region"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 83,
+  "name": "Janapada of Kuru",
+  "wiki": "Kuru kingdom",
+  "qid": "Q1068408",
+  "map": [
+   -600,
+   -405
+  ],
+  "wd": [
+   -1201,
+   -901
+  ],
+  "inside": 0,
+  "gap": 301,
+  "linked": {
+   "label": "Kuru Kingdom",
+   "desc": "ancient South Asian kingdom",
+   "enwiki": "Kuru kingdom",
+   "p31": [
+    "historical country"
+   ],
+   "inception": [
+    -1200
+   ],
+   "dissolved": [
+    -900
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 90,
+  "name": "Janapada of Kāśī",
+  "wiki": "Kāśī (kingdom)",
+  "qid": "Q12660335",
+  "map": [
+   -600,
+   -451
+  ],
+  "wd": [
+   -1001,
+   -601
+  ],
+  "inside": 0,
+  "gap": 1,
+  "linked": {
+   "label": "Kashi",
+   "desc": "Region of ancient India",
+   "enwiki": "Kāśī (kingdom)",
+   "p31": [
+    "Mahajanapada",
+    "historical country"
+   ],
+   "inception": [
+    -1000
+   ],
+   "dissolved": [
+    -600
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 108,
+  "name": "Minaeans",
+  "wiki": "Ma'in",
+  "qid": "Q1177379",
+  "map": [
+   -383,
+   -26
+  ],
+  "wd": [
+   -1001,
+   -1001
+  ],
+  "inside": 0,
+  "gap": 618,
+  "linked": {
+   "label": "Minaeans",
+   "desc": "ancient people of Arabia",
+   "enwiki": "Ma'in",
+   "p31": [
+    "historical ethnic group"
+   ],
+   "inception": [
+    -1000
+   ],
+   "dissolved": [
+    -1000
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 130,
+  "name": "Early Cheras",
+  "wiki": "Chera dynasty",
+  "qid": "Q877155",
+  "map": [
+   -291,
+   305
+  ],
+  "wd": [
+   800,
+   1102
+  ],
+  "inside": 0,
+  "gap": 495,
+  "linked": {
+   "label": "Chera dynasty",
+   "desc": "one of the three major kingdoms of ancient south India. Ruled over parts of present-day states of Kerala and Tamil Nadu in south India",
+   "enwiki": "Chera dynasty",
+   "p31": [
+    "dynasty",
+    "historical country"
+   ],
+   "inception": [
+    800
+   ],
+   "dissolved": [
+    1102
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 223,
+  "name": "Gothia",
+  "wiki": "Dacia",
+  "qid": "Q173082",
+  "map": [
+   207,
+   382
+  ],
+  "wd": [
+   -60,
+   106
+  ],
+  "inside": 0,
+  "gap": 101,
+  "linked": {
+   "label": "Dacia",
+   "desc": "Balkan kingdom of the Dacians (168 BC-106 AD)",
+   "enwiki": "Dacia",
+   "p31": [
+    "historical country",
+    "ancient civilization",
+    "historical region"
+   ],
+   "inception": [
+    -60
+   ],
+   "dissolved": [
+    106
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q874954",
+    "label": "Principality of Theodoro",
+    "desc": "former country on the Crimea Peninsula",
+    "enwiki": "Principality of Theodoro",
+    "p31": [
+     "historical country"
+    ],
+    "inception": [
+     1360
+    ],
+    "dissolved": [
+     1475
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q1342521",
+    "label": "Gothia",
+    "desc": "Region or duchy in the Kingdom of the Franks",
+    "enwiki": null,
+    "p31": [
+     "marquisate",
+     "duchy"
+    ],
+    "inception": [
+     790
+    ],
+    "dissolved": [
+     1065
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q137507319",
+    "label": "Crimean Gothia",
+    "desc": "historical area in south-west of Crimean peninsula",
+    "enwiki": null,
+    "p31": [
+     "historical region",
+     "toponym"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q136682461",
+    "label": null,
+    "desc": "cargo ship built in 1941",
+    "enwiki": null,
+    "p31": [
+     "general cargo ship"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q10526555",
+    "label": "Hotel Gothia Towers",
+    "desc": "hotel in Gothenburg, Sweden",
+    "enwiki": "Gothia Towers",
+    "p31": [
+     "hotel"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q1538808",
+    "label": "Gothia Cup",
+    "desc": "international annual youth association football tournament in Göteborg, Sweden",
+    "enwiki": "Gothia Cup",
+    "p31": [
+     "sports competition",
+     "recurring sporting event"
+    ],
+    "inception": [
+     1975
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q22160000",
+    "label": "Gothian orogeny",
+    "desc": "orogeny in western Fennoscandia",
+    "enwiki": "Gothian orogeny",
+    "p31": [
+     "orogeny"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q5587857",
+    "label": "Gothia Basket",
+    "desc": "former Swedish basketball club",
+    "enwiki": "Gothia Basket",
+    "p31": [
+     "basketball team"
+    ],
+    "inception": [
+     1958
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 234,
+  "name": "Palmyrene Empire",
+  "wiki": "Palmyrene Empire",
+  "qid": "Q877875",
+  "map": [
+   261,
+   269
+  ],
+  "wd": [
+   270,
+   273
+  ],
+  "inside": 0,
+  "gap": 1,
+  "linked": {
+   "label": "Palmyrene Empire",
+   "desc": "breakaway state from the Roman Empire (270–273)",
+   "enwiki": "Palmyrene Empire",
+   "p31": [
+    "historical country"
+   ],
+   "inception": [
+    270
+   ],
+   "dissolved": [
+    273
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 372,
+  "name": "Aquitaine",
+  "wiki": "Aquitaine",
+  "qid": "Q1179",
+  "map": [
+   629,
+   895
+  ],
+  "wd": [
+   1960,
+   2015
+  ],
+  "inside": 0,
+  "gap": 1065,
+  "linked": {
+   "label": "Aquitaine",
+   "desc": "former administrative region of France",
+   "enwiki": "Aquitaine",
+   "p31": [
+    "region of France",
+    "historical region"
+   ],
+   "inception": [
+    1960
+   ],
+   "dissolved": [
+    2015
+   ],
+   "start": [
+    1972
+   ],
+   "end": [
+    2016
+   ]
+  },
+  "others": [
+   {
+    "qid": "Q2859286",
+    "label": "Aquitaine",
+    "desc": "Aquitaine-class frigate",
+    "enwiki": "French frigate Aquitaine",
+    "p31": [
+     "frigate"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q18678082",
+    "label": "Nouvelle-Aquitaine",
+    "desc": "administrative region of France",
+    "enwiki": "Nouvelle-Aquitaine",
+    "p31": [
+     "region of France"
+    ],
+    "inception": [
+     2016
+    ],
+    "dissolved": [],
+    "start": [
+     2016
+    ],
+    "end": []
+   },
+   {
+    "qid": "Q18713142",
+    "label": "Aquitaine-class frigate",
+    "desc": "2010 class of French frigates",
+    "enwiki": "Aquitaine-class frigate",
+    "p31": [
+     "ship class",
+     "ongoing project"
+    ],
+    "inception": [
+     2010
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q2762507",
+    "label": "Aquitaine",
+    "desc": "express train that ran between Bordeaux and Paris",
+    "enwiki": "Aquitaine (train)",
+    "p31": [
+     "Trans Europ Express"
+    ],
+    "inception": [
+     1971
+    ],
+    "dissolved": [
+     1990
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q3400259",
+    "label": "Aquitaine",
+    "desc": "chicken breed",
+    "enwiki": null,
+    "p31": [
+     "chicken breed"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q3329534",
+    "label": "Aquitaine Museum",
+    "desc": "history museum in Bordeaux, France",
+    "enwiki": "Musée d'Aquitaine",
+    "p31": [
+     "history museum",
+     "slavery museum"
+    ],
+    "inception": [
+     1987
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q16038772",
+    "label": "Aquitaine Innovations",
+    "desc": "IMOCA 60 (1997 Finot-Conq)",
+    "enwiki": "IMOCA 60 Aquitaine Innovations",
+    "p31": [
+     "yacht"
+    ],
+    "inception": [
+     1996
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 401,
+  "name": "Water Chenla",
+  "wiki": "Chenla",
+  "qid": "Q1057118",
+  "map": [
+   718,
+   805
+  ],
+  "wd": [
+   550,
+   706
+  ],
+  "inside": 0,
+  "gap": 12,
+  "linked": {
+   "label": "Zhenla",
+   "desc": "former country",
+   "enwiki": "Chenla",
+   "p31": [
+    "historical country"
+   ],
+   "inception": [
+    550
+   ],
+   "dissolved": [
+    706
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q2080326",
+    "label": "Land Chenla",
+    "desc": null,
+    "enwiki": null,
+    "p31": [
+     "historical country"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 403,
+  "name": "Land Chenla",
+  "wiki": "Chenla",
+  "qid": "Q1057118",
+  "map": [
+   718,
+   805
+  ],
+  "wd": [
+   550,
+   706
+  ],
+  "inside": 0,
+  "gap": 12,
+  "linked": {
+   "label": "Zhenla",
+   "desc": "former country",
+   "enwiki": "Chenla",
+   "p31": [
+    "historical country"
+   ],
+   "inception": [
+    550
+   ],
+   "dissolved": [
+    706
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q2080326",
+    "label": "Land Chenla",
+    "desc": null,
+    "enwiki": null,
+    "p31": [
+     "historical country"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 440,
+  "name": "Kingdom of Pamplona",
+  "wiki": "Kingdom of Navarre",
+  "qid": "Q200262",
+  "map": [
+   825,
+   865
+  ],
+  "wd": [
+   1162,
+   1841
+  ],
+  "inside": 0,
+  "gap": 297,
+  "linked": {
+   "label": "Kingdom of Navarre",
+   "desc": "Basque medieval kingdom that occupied lands on either side of the western Pyrenees, alongside the Atlantic Ocean (1162–1512)",
+   "enwiki": "Kingdom of Navarre",
+   "p31": [
+    "realm",
+    "historical country",
+    "rump state"
+   ],
+   "inception": [
+    1162
+   ],
+   "dissolved": [
+    1841
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q3446210",
+    "label": "Kingdom of Pamplona",
+    "desc": "former country in Europe",
+    "enwiki": "Kingdom of Pamplona",
+    "p31": [
+     "historical country",
+     "realm",
+     "kingdom"
+    ],
+    "inception": [
+     824
+    ],
+    "dissolved": [
+     1162
+    ],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 485,
+  "name": "Kingdoms of the Lombards",
+  "wiki": "Middle Francia",
+  "qid": "Q468902",
+  "map": [
+   887,
+   969
+  ],
+  "wd": [
+   843,
+   855
+  ],
+  "inside": 0,
+  "gap": 32,
+  "linked": {
+   "label": "Middle Francia",
+   "desc": "former country",
+   "enwiki": "Middle Francia",
+   "p31": [
+    "historical country"
+   ],
+   "inception": [
+    843
+   ],
+   "dissolved": [
+    855
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 490,
+  "name": "County of Rosellón",
+  "wiki": "Roussillon",
+  "qid": "Q13522657",
+  "map": [
+   896,
+   1176
+  ],
+  "wd": [
+   1659,
+   1790
+  ],
+  "inside": 0,
+  "gap": 483,
+  "linked": {
+   "label": "Roussillon",
+   "desc": "former province of France",
+   "enwiki": "Roussillon",
+   "p31": [
+    "historical province of France"
+   ],
+   "inception": [
+    1659
+   ],
+   "dissolved": [
+    1790
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 492,
+  "name": "County of Besalú",
+  "wiki": "County of Besalú",
+  "qid": "Q1541642",
+  "map": [
+   898,
+   989
+  ],
+  "wd": [
+   988,
+   1111
+  ],
+  "inside": 2,
+  "gap": 0,
+  "linked": {
+   "label": "County of Besalú",
+   "desc": "historical state",
+   "enwiki": "County of Besalú",
+   "p31": [
+    "condado",
+    "historical country"
+   ],
+   "inception": [
+    988
+   ],
+   "dissolved": [
+    1111
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 742,
+  "name": "County of Touraine",
+  "wiki": "Touraine",
+  "qid": "Q605051",
+  "map": [
+   1206,
+   1491
+  ],
+  "wd": [
+   1584,
+   1790
+  ],
+  "inside": 0,
+  "gap": 93,
+  "linked": {
+   "label": "Touraine",
+   "desc": "historical province of France",
+   "enwiki": "Touraine",
+   "p31": [
+    "historical province of France"
+   ],
+   "inception": [
+    1584
+   ],
+   "dissolved": [
+    1790
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 796,
+  "name": "Grand Duchy of Kraków",
+  "wiki": "Grand Duchy of Kraków",
+  "qid": "Q688918",
+  "map": [
+   1279,
+   1293
+  ],
+  "wd": [
+   1846,
+   1918
+  ],
+  "inside": 0,
+  "gap": 553,
+  "linked": {
+   "label": "Grand Duchy of Cracow",
+   "desc": "grand duchy in Eastern Europe between 1846–1918",
+   "enwiki": "Grand Duchy of Kraków",
+   "p31": [
+    "grand duchy",
+    "crown land of Austria"
+   ],
+   "inception": [
+    1846
+   ],
+   "dissolved": [
+    1918
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 912,
+  "name": "County of Béarn",
+  "wiki": "Béarn",
+  "qid": "Q213763",
+  "map": [
+   1385,
+   1452
+  ],
+  "wd": [
+   1620,
+   1790
+  ],
+  "inside": 0,
+  "gap": 168,
+  "linked": {
+   "label": "Béarn",
+   "desc": "former province of France",
+   "enwiki": "Béarn",
+   "p31": [
+    "historical province of France",
+    "cultural region"
+   ],
+   "inception": [
+    1620
+   ],
+   "dissolved": [
+    1790
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1106,
+  "name": "Pro-Habsburg Spain",
+  "wiki": "Habsburg Spain",
+  "qid": "Q600093",
+  "map": [
+   1702,
+   1708
+  ],
+  "wd": [
+   1516,
+   1700
+  ],
+  "inside": 0,
+  "gap": 2,
+  "linked": {
+   "label": "Habsburg Spain",
+   "desc": "period of Spain under rule by the Spanish Branch of the House of Habsburg in the 16th and 17th centuries",
+   "enwiki": "Habsburg Spain",
+   "p31": [
+    "royal house",
+    "historical country"
+   ],
+   "inception": [
+    1516
+   ],
+   "dissolved": [
+    1700
+   ],
+   "start": [
+    1516
+   ],
+   "end": [
+    1700
+   ]
+  },
+  "others": []
+ },
+ {
+  "n": 1181,
+  "name": "British Ceylon",
+  "wiki": "British Ceylon",
+  "qid": "Q918153",
+  "map": [
+   1796,
+   1814
+  ],
+  "wd": [
+   1815,
+   1948
+  ],
+  "inside": 0,
+  "gap": 1,
+  "linked": {
+   "label": "British Ceylon",
+   "desc": "Sri Lankan British Crown colony",
+   "enwiki": "British Ceylon",
+   "p31": [
+    "crown colony",
+    "administrative territorial entity",
+    "former entity"
+   ],
+   "inception": [
+    1815
+   ],
+   "dissolved": [
+    1948
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1189,
+  "name": "Cispadane Republic",
+  "wiki": "Cispadane Republic",
+  "qid": "Q463289",
+  "map": [
+   1800,
+   1802
+  ],
+  "wd": [
+   1796,
+   1797
+  ],
+  "inside": 0,
+  "gap": 3,
+  "linked": {
+   "label": "Cispadane Republic",
+   "desc": "former country",
+   "enwiki": "Cispadane Republic",
+   "p31": [
+    "historical country",
+    "sister republic"
+   ],
+   "inception": [
+    1796
+   ],
+   "dissolved": [
+    1797
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1195,
+  "name": "Napoleonic Batavia Republic",
+  "wiki": "Dutch Cape Colony",
+  "qid": "Q4807130",
+  "map": [
+   1803,
+   1805
+  ],
+  "wd": [
+   1652,
+   1795
+  ],
+  "inside": 0,
+  "gap": 8,
+  "linked": {
+   "label": "Dutch Cape Colony",
+   "desc": "Dutch colony in Southern Africa, 1652–1795 and 1802–1806",
+   "enwiki": "Dutch Cape Colony",
+   "p31": [
+    "colony"
+   ],
+   "inception": [
+    1652
+   ],
+   "dissolved": [
+    1795
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1226,
+  "name": "Duchy of Mecklenburg",
+  "wiki": "Duchy of Mecklenburg-Strelitz",
+  "qid": "Q2751106",
+  "map": [
+   1806,
+   1870
+  ],
+  "wd": [
+   1701,
+   1815
+  ],
+  "inside": 10,
+  "gap": 0,
+  "linked": {
+   "label": "Duchy of Mecklenburg-Strelitz",
+   "desc": "former German duchy",
+   "enwiki": "Duchy of Mecklenburg-Strelitz",
+   "p31": [
+    "state in the Confederation of the Rhine",
+    "historical country"
+   ],
+   "inception": [
+    1701
+   ],
+   "dissolved": [
+    1815
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q109252949",
+    "label": "Duchy of Mecklenburg",
+    "desc": "monarchy in North Germany",
+    "enwiki": "Duchy of Mecklenburg",
+    "p31": [
+     "historical country"
+    ],
+    "inception": [
+     1471
+    ],
+    "dissolved": [
+     1701
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q158445",
+    "label": "Grand Duchy of Mecklenburg-Schwerin",
+    "desc": "German grand duchy (1815–1918)",
+    "enwiki": "Grand Duchy of Mecklenburg-Schwerin",
+    "p31": [
+     "grand duchy",
+     "historical country",
+     "state in the Confederation of the Rhine"
+    ],
+    "inception": [
+     1815
+    ],
+    "dissolved": [
+     1918
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q11024667",
+    "label": "Duchy of Mecklenburg-Schwerin",
+    "desc": "duchy in northern Germany created in 1701",
+    "enwiki": "Duchy of Mecklenburg-Schwerin",
+    "p31": [
+     "historical country",
+     "duchy",
+     "state in the Confederation of the Rhine",
+     "state in the Holy Roman Empire"
+    ],
+    "inception": [
+     1701
+    ],
+    "dissolved": [
+     1815
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q161215",
+    "label": "Grand Duchy of Mecklenburg-Strelitz",
+    "desc": "grand duchy (1701–1918)",
+    "enwiki": "Grand Duchy of Mecklenburg-Strelitz",
+    "p31": [
+     "grand duchy",
+     "historical country"
+    ],
+    "inception": [
+     1815
+    ],
+    "dissolved": [
+     1918
+    ],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 1230,
+  "name": "Duchy of Anhalt",
+  "wiki": "Duchy of Anhalt",
+  "qid": "Q16550783",
+  "map": [
+   1806,
+   1870
+  ],
+  "wd": [
+   1863,
+   1918
+  ],
+  "inside": 8,
+  "gap": 0,
+  "linked": {
+   "label": "Duchy of Anhalt",
+   "desc": "historical German duchy",
+   "enwiki": "Duchy of Anhalt",
+   "p31": [
+    "duchy",
+    "sovereign state",
+    "historical country"
+   ],
+   "inception": [
+    1863
+   ],
+   "dissolved": [
+    1918
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1357,
+  "name": "Kamerun",
+  "wiki": "Kamerun",
+  "qid": "Q668294",
+  "map": [
+   1868,
+   1870
+  ],
+  "wd": [
+   1884,
+   1919
+  ],
+  "inside": 0,
+  "gap": 14,
+  "linked": {
+   "label": "Kamerun",
+   "desc": "West African colony of the German Empire from 1884 to 1916",
+   "enwiki": "Kamerun",
+   "p31": [
+    "historical country",
+    "colony"
+   ],
+   "inception": [
+    1884
+   ],
+   "dissolved": [
+    1919
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q1009",
+    "label": "Cameroon",
+    "desc": "sovereign state in West-Central Africa",
+    "enwiki": "Cameroon",
+    "p31": [
+     "country",
+     "republic",
+     "sovereign state"
+    ],
+    "inception": [
+     1960
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q6357018",
+    "label": "Kamerunoceras",
+    "desc": "genus of molluscs (fossil)",
+    "enwiki": "Kamerunoceras",
+    "p31": [
+     "fossil taxon"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [
+     -94300000
+    ],
+    "end": [
+     -89300000
+    ]
+   },
+   {
+    "qid": "Q6440874",
+    "label": "Kamerunomus",
+    "desc": "genus of myriapods",
+    "enwiki": null,
+    "p31": [
+     "taxon"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q100651428",
+    "label": "Kamerun",
+    "desc": "publication on Cameroonian stamps by Ton Dietz",
+    "enwiki": null,
+    "p31": [
+     "version, edition or translation"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q98381604",
+    "label": "Kamerunweg",
+    "desc": "street in the city district of Badenstedt in Hanover, Germany",
+    "enwiki": null,
+    "p31": [
+     "street"
+    ],
+    "inception": [
+     1937
+    ],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q5042244",
+    "label": "Kamerun campaign",
+    "desc": "theatre of WWI that involved the British, French and Belgian invasion of the German colony of Kamerun from August 1914 to March 1916",
+    "enwiki": "Kamerun campaign",
+    "p31": [
+     "military campaign"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [
+     1914
+    ],
+    "end": [
+     1916
+    ]
+   },
+   {
+    "qid": "Q101434582",
+    "label": "Kamerun",
+    "desc": "street in Königs Wusterhausen, Brandenburg, Germany",
+    "enwiki": null,
+    "p31": [
+     "street"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 1393,
+  "name": "Republic of Uryankhay",
+  "wiki": "Uryankhay Krai",
+  "qid": "Q56282586",
+  "map": [
+   1912,
+   1913
+  ],
+  "wd": [
+   1914,
+   1921
+  ],
+  "inside": 0,
+  "gap": 1,
+  "linked": {
+   "label": "Uryankhay Krai",
+   "desc": "1914–1921 Russian protectorate in Tuva",
+   "enwiki": "Uryankhay Krai",
+   "p31": [
+    "protectorate",
+    "Krais of the Russian Empire"
+   ],
+   "inception": [
+    1914
+   ],
+   "dissolved": [
+    1921
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": []
+ },
+ {
+  "n": 1412,
+  "name": "Ukrainian People's Republic",
+  "wiki": "Ukrainian State",
+  "qid": "Q1508143",
+  "map": [
+   1919,
+   1919
+  ],
+  "wd": [
+   1918,
+   1918
+  ],
+  "inside": 0,
+  "gap": 1,
+  "linked": {
+   "label": "Ukrainian State",
+   "desc": "anti-socialist government in Ukraine (except West Ukraine), 1918",
+   "enwiki": "Ukrainian State",
+   "p31": [
+    "historical country",
+    "sovereign state"
+   ],
+   "inception": [
+    1918
+   ],
+   "dissolved": [
+    1918
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q243610",
+    "label": "Ukrainian People's Republic",
+    "desc": "country in Eastern Europe (1917–1921); government in exile (1921–1992)",
+    "enwiki": "Ukrainian People's Republic",
+    "p31": [
+     "historical country",
+     "autonomous administrative territorial entity",
+     "sovereign state",
+     "government-in-exile",
+     "sovereign state",
+     "people's republic",
+     "state with limited recognition"
+    ],
+    "inception": [
+     1917,
+     1918
+    ],
+    "dissolved": [
+     1921,
+     1992,
+     1918
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q2381337",
+    "label": "Ukrainian People's Republic of Soviets",
+    "desc": "1917–1918 republic of the Russian SFSR",
+    "enwiki": "Ukrainian People's Republic of Soviets",
+    "p31": [
+     "state",
+     "historical country"
+    ],
+    "inception": [
+     1917
+    ],
+    "dissolved": [
+     1918
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q9325466",
+    "label": "Government of the Ukrainian People's Republic in exile",
+    "desc": "government in exile (1921–1992)",
+    "enwiki": "Government of the Ukrainian People's Republic in exile",
+    "p31": [
+     "government-in-exile"
+    ],
+    "inception": [
+     1921
+    ],
+    "dissolved": [
+     1992
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q104782079",
+    "label": "Ukrainian People's Republic currency 1918–1924",
+    "desc": null,
+    "enwiki": null,
+    "p31": [
+     "currency",
+     "obsolete currency"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [
+     1918
+    ],
+    "end": [
+     1924
+    ]
+   },
+   {
+    "qid": "Q104817974",
+    "label": "Ukrainian People's Republic currency 1917–1920",
+    "desc": null,
+    "enwiki": null,
+    "p31": [
+     "currency",
+     "obsolete currency"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [
+     1917
+    ],
+    "end": [
+     1920
+    ]
+   },
+   {
+    "qid": "Q4470478",
+    "label": "Ukrainian People's Republic Air Fleet",
+    "desc": "military unit",
+    "enwiki": "Ukrainian People's Republic Air Fleet",
+    "p31": [
+     "air force"
+    ],
+    "inception": [
+     1917
+    ],
+    "dissolved": [
+     1921
+    ],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q142326669",
+    "label": "Ukrainian People’s Republic 50-karbovanets note, АК 205, Minsk museum",
+    "desc": "banknote in the Belarusian State Museum of the History of the Great Patriotic War",
+    "enwiki": null,
+    "p31": [
+     "banknote"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ },
+ {
+  "n": 1515,
+  "name": "East Africa Protectorate",
+  "wiki": "East Africa Protectorate",
+  "qid": "Q876185",
+  "map": [
+   1961,
+   1972
+  ],
+  "wd": [
+   1895,
+   1920
+  ],
+  "inside": 0,
+  "gap": 41,
+  "linked": {
+   "label": "East Africa Protectorate",
+   "desc": "former British colony in Africa",
+   "enwiki": "East Africa Protectorate",
+   "p31": [
+    "protectorate",
+    "colony"
+   ],
+   "inception": [
+    1895
+   ],
+   "dissolved": [
+    1920
+   ],
+   "start": [],
+   "end": []
+  },
+  "others": [
+   {
+    "qid": "Q5327641",
+    "label": "1920 East Africa Protectorate general election",
+    "desc": null,
+    "enwiki": "1920 East Africa Protectorate general election",
+    "p31": [
+     "legislative election"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   },
+   {
+    "qid": "Q84884453",
+    "label": "East Africa Protectorate",
+    "desc": "scientific article published on 01 August 1908",
+    "enwiki": null,
+    "p31": [
+     "scholarly article"
+    ],
+    "inception": [],
+    "dissolved": [],
+    "start": [],
+    "end": []
+   }
+  ]
+ }
+]

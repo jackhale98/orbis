@@ -1,0 +1,136 @@
+
+## Cuban Nationalists  map [1895, 1899]  now Q11256 (Fidel Castro)
+   Q133878465: Republic of Cuba in Arms | revolutionary government of Cuba from 1868 to 1898 | enwiki=Republic of Cuba in Arms | historical country | inc [] dis [] start [] end []
+   Q1514908: Cuban War of Independence | armed conflict between the United States, Cuba and Spain | enwiki=Cuban War of Independence | war of independence | inc [] dis [] start [1895] end [1898]
+
+## Barghawata Conference  map [793, 1065]  now Q7903 (Casablanca)
+   Q808139: Barghawata | Amazigh (berber) ethnic group | enwiki=Barghawata | ethnic group, Amazigh tribe | inc [744] dis [1058] start [] end []
+
+## Kingdom of Numidia  map [-197, -47]  now Q156173 (Jugurtha)
+   Q64774987: Numidia | Dutch singer | enwiki=None | human | inc [] dis [] start [] end []
+   Q107306453: Numidia | genus of molluscs | enwiki=None | taxon | inc [] dis [] start [] end []
+   Q12901244: Numidia | Roman province | enwiki=Numidia (Roman province) | Roman province | inc [] dis [] start [] end []
+   Q138451: None | asteroid | enwiki=1368 Numidia | asteroid | inc [] dis [] start [] end []
+   Q1184302: Numidia | CDP in southern Columbia County, Pennsylvania | enwiki=Numidia, Pennsylvania | census-designated place in the United States, unincorporated community | inc [] dis [] start [] end []
+   Q113663722: Numidia (Pauly-Wissowa) | encyclopedic article in Paulys Realencyclopädie der classischen Altertumswissenschaft (RE) | enwiki=None | encyclopedia article | inc [] dis [] start [] end []
+
+## Kingdom of Thuringia  map [476, 533]  now Q268562 (Basina of Thuringia)
+   Q160892: Thuringi | early Germanic tribe | enwiki=Thuringi | tribe | inc [] dis [] start [] end []
+
+## Oghuz Turks  map [750, 1055]  now Q2118293 (Oghuz Khagan)
+   Q494462: Oghuz Turks | Western Turkic people | enwiki=Oghuz Turks | ethnic group | inc [] dis [] start [] end []
+   Q1099731: Oghuz Yabgu State | former country | enwiki=Oghuz Yabgu State | historical country | inc [750] dis [1055] start [] end []
+
+## Livonian Conference  map [1422, 1563]  now Q33698 (Livonian language)
+   Q1064825: Livonian confederation | None | enwiki=None | confederation, historical country, Crusader states | inc [1435] dis [1561] start [] end []
+   Q745303: Vidzeme | Historical and cultural region of Latvia | enwiki=Vidzeme | region, historical region | inc [] dis [] start [] end []
+   Q2458532: Terra Mariana | Principality in the Holy Roman Empire | enwiki=Terra Mariana | historical country, state in the Holy Roman Empire | inc [1207] dis [1561] start [] end []
+   Q47069172: Terra Mariana | name used for Medieval Livonia | enwiki=None |  | inc [] dis [] start [] end []
+   Q183464: Livonia | historic region along the eastern shores of the Baltic Sea | enwiki=Livonia | region | inc [] dis [] start [] end []
+   Q138713069: Terra Mariana 1186-1888 | 1888 book | enwiki=None | literary work | inc [] dis [] start [] end []
+
+## Denmark-England  map [1040, 1045]  now Q111953993 (Danish attacks on Norman England)
+   Q3281269: North Sea Empire | personal union of the kingdoms of England, Denmark and Norway (1013–1042) ruled by Sweyn Forkbeard, Cnut the Great and Harthacnut | enwiki=North Sea Empire | historical country, personal union, retrospective label | inc [1016] dis [1035] start [] end []
+   Q190091: Harthacanute | King of England from 1040 to 1042, King of Denmark from 1035 à 1042 | enwiki=Harthacnut | human | inc [] dis [] start [] end []
+   Q442876: Harthacnut I of Denmark | semi-legendary king of Denmark | enwiki=Harthacnut I of Denmark | human | inc [] dis [] start [] end []
+   Q55951461: Harthacnut [Hardecanute] (c. 1018–1042), king of England and of Denmark | article | enwiki=None | biographical article | inc [] dis [] start [] end []
+   Q135403091: Harthacnut of Denmark | Wikimedia disambiguation page | enwiki=Harthacnut of Denmark | Wikimedia disambiguation page | inc [] dis [] start [] end []
+
+## County of Berga  map [898, 1235]  now Q15487 (Berga)
+   Q956729: County of Berga | former country | enwiki=Counts of Berga | historical country, countship | inc [988] dis [1117] start [] end []
+
+## County of Pallars Jussà  map [1040, 1191]  now Q12723 (Pallars Jussà)
+   Q2068891: County of Pallars Jussà | None | enwiki=County of Pallars Jussà | countship | inc [1011] dis [1192] start [] end []
+   Q1541787: County of Pallars | countship | enwiki=County of Pallars | historical country, condado | inc [870] dis [1011] start [] end []
+   Q2069303: County of Pallars Sobirà | County in the Principality of Catalonia | enwiki=County of Pallars Sobirà | countship | inc [1011] dis [1491] start [] end []
+
+## County of Pallars Sobirà  map [1040, 1201]  now Q12719 (Pallars Sobirà)
+   Q2069303: County of Pallars Sobirà | County in the Principality of Catalonia | enwiki=County of Pallars Sobirà | countship | inc [1011] dis [1491] start [] end []
+
+## Kathmandu  map [1202, 1761]  now Q3037 (Kathmandu)
+
+## Anurādhapura  map [-291, 1017]  now Q5724 (Anuradhapura)
+   Q1965597: Anuradhapura Kingdom | ancient Sinhalese kingdom | enwiki=Anuradhapura kingdom | realm, historical country | inc [-377] dis [1017] start [] end []
+
+## Aquitaine  map [629, 895]  now Q1179 (Aquitaine)
+   Q7703611: Duchy of Aquitaine | medieval duchy in southern France | enwiki=Duchy of Aquitaine | historical country | inc [841] dis [1449] start [] end []
+   Q2990516: Kingdom of Aquitaine | State that existed in 584-585 and 629-632, and 781-877 | enwiki=Kingdom of Aquitaine | realm, realm | inc [] dis [] start [] end []
+
+## Grand Duchy of Kraków  map [1279, 1293]  now Q688918 (Grand Duchy of Kraków)
+   Q11750541: Duchy of Kraków | 1227–1320 duchy in Lesser Poland | enwiki=Duchy of Kraków | Teilherzogtum | inc [] dis [] start [] end []
+   Q75036: Seniorate Province | 1138–1227 district principality in Duchy of Poland | enwiki=Seniorate Province | principality | inc [1138] dis [1320] start [] end []
+
+## County of Rosellón  map [896, 1176]  now Q13522657 (Roussillon)
+   Q1541813: County of Roussillon | former country | enwiki=County of Roussillon | historical country, countship | inc [812] dis [1172] start [] end []
+
+## County of Béarn  map [1385, 1452]  now Q213763 (Béarn)
+   Q3137677: Viscounty of Béarn | Medieval French lordship (9th century–1620) | enwiki=Viscounty of Béarn | viscountcy | inc [1080] dis [1620] start [] end []
+
+## County of Touraine  map [1206, 1491]  now Q605051 (Touraine)
+
+## Kingdom of Pamplona  map [825, 865]  now Q200262 (Kingdom of Navarre)
+   Q200262: Kingdom of Navarre | Basque medieval kingdom that occupied lands on either side of the western Pyrenees, alongside the Atlantic Ocean (1162–1512) | enwiki=Kingdom of Navarre | realm, historical country, rump state | inc [1162] dis [1841] start [] end []
+   Q3446210: Kingdom of Pamplona | former country in Europe | enwiki=Kingdom of Pamplona | historical country, realm, kingdom | inc [824] dis [1162] start [] end []
+
+## Gothia  map [207, 382]  now Q173082 (Dacia)
+   Q874954: Principality of Theodoro | former country on the Crimea Peninsula | enwiki=Principality of Theodoro | historical country | inc [1360] dis [1475] start [] end []
+   Q1342521: Gothia | Region or duchy in the Kingdom of the Franks | enwiki=None | marquisate, duchy | inc [790] dis [1065] start [] end []
+   Q137507319: Crimean Gothia | historical area in south-west of Crimean peninsula | enwiki=None | historical region, toponym | inc [] dis [] start [] end []
+   Q136682461: None | cargo ship built in 1941 | enwiki=None | general cargo ship | inc [] dis [] start [] end []
+   Q10526555: Hotel Gothia Towers | hotel in Gothenburg, Sweden | enwiki=Gothia Towers | hotel | inc [] dis [] start [] end []
+   Q1538808: Gothia Cup | international annual youth association football tournament in Göteborg, Sweden | enwiki=Gothia Cup | sports competition, recurring sporting event | inc [1975] dis [] start [] end []
+
+## Kingdoms of the Lombards  map [887, 969]  now Q468902 (Middle Francia)
+
+## Ukrainian People's Republic  map [1919, 1919]  now Q1508143 (Ukrainian State)
+   Q243610: Ukrainian People's Republic | country in Eastern Europe (1917–1921); government in exile (1921–1992) | enwiki=Ukrainian People's Republic | historical country, autonomous administrative territorial entity, sovereign state, government-in-exile | inc [1917, 1918] dis [1921, 1992, 1918] start [] end []
+   Q2381337: Ukrainian People's Republic of Soviets | 1917–1918 republic of the Russian SFSR | enwiki=Ukrainian People's Republic of Soviets | state, historical country | inc [1917] dis [1918] start [] end []
+   Q9325466: Government of the Ukrainian People's Republic in exile | government in exile (1921–1992) | enwiki=Government of the Ukrainian People's Republic in exile | government-in-exile | inc [1921] dis [1992] start [] end []
+   Q104782079: Ukrainian People's Republic currency 1918–1924 | None | enwiki=None | currency, obsolete currency | inc [] dis [] start [1918] end [1924]
+   Q104817974: Ukrainian People's Republic currency 1917–1920 | None | enwiki=None | currency, obsolete currency | inc [] dis [] start [1917] end [1920]
+   Q4470478: Ukrainian People's Republic Air Fleet | military unit | enwiki=Ukrainian People's Republic Air Fleet | air force | inc [1917] dis [1921] start [] end []
+
+## Lower Egypt  map [-2200, -2001]  now Q177819 (Old Kingdom of Egypt)
+   Q232211: First Intermediate Period of Egypt | period in ancient Egyptian history after end of the Old Kingdom | enwiki=First Intermediate Period of Egypt | historical period | inc [] dis [] start [-2181] end [-2055]
+   Q463871: Lower Egypt | northernmost region of Egypt | enwiki=Lower Egypt | region | inc [] dis [] start [] end []
+
+## County of Rouergue  map [990, 1065]  now Q590016 (Rouergue)
+
+## County of Vexin  map [990, 1084]  now Q1476089 (Vexin)
+
+## County of Auvergne  map [1206, 1501]  now Q3136880 (History of Auvergne)
+   Q15043149: County of Auvergne | None | enwiki=None | countship, organization | inc [] dis [] start [] end []
+
+## Sultanate of Perak  map [1529, 1876]  now Q2649311 (Sultan of Perak)
+
+## Sultanate of Terengganu  map [1727, 1904]  now Q5769444 (Sultan of Terengganu)
+   Q122179269: Terengganu Sultanate | None | enwiki=Terengganu Sultanate |  | inc [] dis [] start [] end []
+
+## Sultanate of Selangor  map [1744, 1876]  now Q7636765 (Sultan of Selangor)
+   Q140570478: Selangor Sultanate | None | enwiki=Selangor Sultanate |  | inc [] dis [] start [] end []
+
+## Jaemtland  map [947, 1187]  now Q211661 (Jämtland)
+   Q1681485: Jamtland Republicans | None | enwiki=None | American football team | inc [1988] dis [] start [] end []
+   Q1298734: Jamtamót | the old assembly of Jämtland | enwiki=Jamtamót |  | inc [] dis [] start [] end []
+   Q78988765: Jamtamot : för ungdomen genom ungdomen : programblad för Jämtlands läns distrikt av J.U.F | Swedish periodical | enwiki=None | periodical | inc [1933] dis [] start [] end []
+   Q10539474: None | None | enwiki=None | Q2358296 | inc [] dis [] start [] end []
+
+## Syrian Mujahideen  map [2014, 2024]  now Q42759 (Mujahideen)
+   Q3024068: Syrian opposition | opposition group to the rule of the Assad family in Syria | enwiki=Syrian opposition | political ideology, political party | inc [] dis [] start [] end []
+   Q49238017: Syrian Liberation Front | Rebel force in Syria | enwiki=Syrian Liberation Front | terrorist organization | inc [] dis [] start [] end []
+   Q131342170: 2024 Syrian opposition offensives | 2024 HTS-led military operation of the Syrian civil war | enwiki=2024 Syrian opposition offensives | offensive | inc [] dis [] start [2024] end [2024]
+   Q17712766: Syrian opposition report fuel station bombing kills at least nine | Wikinews article | enwiki=None | Wikinews article | inc [] dis [] start [] end []
+   Q136718683: Syrian opposition activist released from detention | March 2006 news report on arrest of Syrian activist Samir Nashar | enwiki=None | news article | inc [] dis [] start [] end []
+   Q25193996: Syrian opposition | Wikimedia disambiguation page | enwiki=Syrian opposition (disambiguation) | Wikimedia disambiguation page | inc [] dis [] start [] end []
+
+## Thessaly  map [1272, 1332]  now Q166919 (Thessaly)
+
+## Early Cheras  map [-291, 305]  now Q877155 (Chera dynasty)
+   Q877155: Chera dynasty | one of the three major kingdoms of ancient south India. Ruled over parts of present-day states of Kerala and Tamil Nadu in south India | enwiki=Chera dynasty | dynasty, historical country | inc [800] dis [1102] start [] end []
+
+## Duchy of Mecklenburg  map [1806, 1870]  now Q2751106 (Duchy of Mecklenburg-Strelitz)
+   Q158445: Grand Duchy of Mecklenburg-Schwerin | German grand duchy (1815–1918) | enwiki=Grand Duchy of Mecklenburg-Schwerin | grand duchy, historical country, state in the Confederation of the Rhine | inc [1815] dis [1918] start [] end []
+   Q11024667: Duchy of Mecklenburg-Schwerin | duchy in northern Germany created in 1701 | enwiki=Duchy of Mecklenburg-Schwerin | historical country, duchy, state in the Confederation of the Rhine, state in the Holy Roman Empire | inc [1701] dis [1815] start [] end []
+
+## Republic of Uryankhay  map [1912, 1913]  now Q56282586 (Uryankhay Krai)
+   Q56282578: Uryankhay Republic | 1911–1914 Tuvan breakaway state from Qing China | enwiki=None | historical country, self-proclaimed state | inc [1911] dis [1914] start [] end []

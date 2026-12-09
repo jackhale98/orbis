@@ -1,0 +1,146 @@
+
+## Aquitaine  map 629..895  linked Q1179 wd [1960, 2015]  gap 1065
+   source wiki: Aquitaine
+   linked: Aquitaine | former administrative region of France | enwiki=Aquitaine | region of France, historical region | inc [1960] dis [2015] start [1972] end [2016]
+   other Q2859286: Aquitaine | Aquitaine-class frigate | enwiki=French frigate Aquitaine | frigate | inc [] dis [] start [] end []
+   other Q18678082: Nouvelle-Aquitaine | administrative region of France | enwiki=Nouvelle-Aquitaine | region of France | inc [2016] dis [] start [2016] end []
+   other Q18713142: Aquitaine-class frigate | 2010 class of French frigates | enwiki=Aquitaine-class frigate | ship class, ongoing project | inc [2010] dis [] start [] end []
+   other Q2762507: Aquitaine | express train that ran between Bordeaux and Paris | enwiki=Aquitaine (train) | Trans Europ Express | inc [1971] dis [1990] start [] end []
+   other Q3400259: Aquitaine | chicken breed | enwiki=None | chicken breed | inc [] dis [] start [] end []
+   other Q3329534: Aquitaine Museum | history museum in Bordeaux, France | enwiki=Musée d'Aquitaine | history museum, slavery museum | inc [1987] dis [] start [] end []
+   other Q16038772: Aquitaine Innovations | IMOCA 60 (1997 Finot-Conq) | enwiki=IMOCA 60 Aquitaine Innovations | yacht | inc [1996] dis [] start [] end []
+
+## Minaeans  map -383..-26  linked Q1177379 wd [-1001, -1001]  gap 618
+   source wiki: Ma'in
+   linked: Minaeans | ancient people of Arabia | enwiki=Ma'in | historical ethnic group | inc [-1000] dis [-1000] start [] end []
+
+## Grand Duchy of Kraków  map 1279..1293  linked Q688918 wd [1846, 1918]  gap 553
+   source wiki: Grand Duchy of Kraków
+   linked: Grand Duchy of Cracow | grand duchy in Eastern Europe between 1846–1918 | enwiki=Grand Duchy of Kraków | grand duchy, crown land of Austria | inc [1846] dis [1918] start [] end []
+
+## Early Cheras  map -291..305  linked Q877155 wd [800, 1102]  gap 495
+   source wiki: Chera dynasty
+   linked: Chera dynasty | one of the three major kingdoms of ancient south India. Ruled over parts of present-day states of Kerala and Tamil Nadu in south India | enwiki=Chera dynasty | dynasty, historical country | inc [800] dis [1102] start [] end []
+
+## County of Rosellón  map 896..1176  linked Q13522657 wd [1659, 1790]  gap 483
+   source wiki: Roussillon
+   linked: Roussillon | former province of France | enwiki=Roussillon | historical province of France | inc [1659] dis [1790] start [] end []
+
+## Janapada of Kuru  map -600..-405  linked Q1068408 wd [-1201, -901]  gap 301
+   source wiki: Kuru kingdom
+   linked: Kuru Kingdom | ancient South Asian kingdom | enwiki=Kuru kingdom | historical country | inc [-1200] dis [-900] start [] end []
+
+## Kingdom of Pamplona  map 825..865  linked Q200262 wd [1162, 1841]  gap 297
+   source wiki: Kingdom of Navarre
+   linked: Kingdom of Navarre | Basque medieval kingdom that occupied lands on either side of the western Pyrenees, alongside the Atlantic Ocean (1162–1512) | enwiki=Kingdom of Navarre | realm, historical country, rump state | inc [1162] dis [1841] start [] end []
+   other Q3446210: Kingdom of Pamplona | former country in Europe | enwiki=Kingdom of Pamplona | historical country, realm, kingdom | inc [824] dis [1162] start [] end []
+
+## County of Béarn  map 1385..1452  linked Q213763 wd [1620, 1790]  gap 168
+   source wiki: Béarn
+   linked: Béarn | former province of France | enwiki=Béarn | historical province of France, cultural region | inc [1620] dis [1790] start [] end []
+
+## Gothia  map 207..382  linked Q173082 wd [-60, 106]  gap 101
+   source wiki: Dacia
+   linked: Dacia | Balkan kingdom of the Dacians (168 BC-106 AD) | enwiki=Dacia | historical country, ancient civilization, historical region | inc [-60] dis [106] start [] end []
+   other Q874954: Principality of Theodoro | former country on the Crimea Peninsula | enwiki=Principality of Theodoro | historical country | inc [1360] dis [1475] start [] end []
+   other Q1342521: Gothia | Region or duchy in the Kingdom of the Franks | enwiki=None | marquisate, duchy | inc [790] dis [1065] start [] end []
+   other Q137507319: Crimean Gothia | historical area in south-west of Crimean peninsula | enwiki=None | historical region, toponym | inc [] dis [] start [] end []
+   other Q10526555: Hotel Gothia Towers | hotel in Gothenburg, Sweden | enwiki=Gothia Towers | hotel | inc [] dis [] start [] end []
+   other Q1538808: Gothia Cup | international annual youth association football tournament in Göteborg, Sweden | enwiki=Gothia Cup | sports competition, recurring sporting event | inc [1975] dis [] start [] end []
+   other Q22160000: Gothian orogeny | orogeny in western Fennoscandia | enwiki=Gothian orogeny | orogeny | inc [] dis [] start [] end []
+   other Q5587857: Gothia Basket | former Swedish basketball club | enwiki=Gothia Basket | basketball team | inc [1958] dis [] start [] end []
+
+## County of Touraine  map 1206..1491  linked Q605051 wd [1584, 1790]  gap 93
+   source wiki: Touraine
+   linked: Touraine | historical province of France | enwiki=Touraine | historical province of France | inc [1584] dis [1790] start [] end []
+
+## East Africa Protectorate  map 1961..1972  linked Q876185 wd [1895, 1920]  gap 41
+   source wiki: East Africa Protectorate
+   linked: East Africa Protectorate | former British colony in Africa | enwiki=East Africa Protectorate | protectorate, colony | inc [1895] dis [1920] start [] end []
+   other Q5327641: 1920 East Africa Protectorate general election | None | enwiki=1920 East Africa Protectorate general election | legislative election | inc [] dis [] start [] end []
+   other Q84884453: East Africa Protectorate | scientific article published on 01 August 1908 | enwiki=None | scholarly article | inc [] dis [] start [] end []
+
+## Kingdoms of the Lombards  map 887..969  linked Q468902 wd [843, 855]  gap 32
+   source wiki: Middle Francia
+   linked: Middle Francia | former country | enwiki=Middle Francia | historical country | inc [843] dis [855] start [] end []
+
+## Lower Egypt  map -2200..-2001  linked Q177819 wd [-2707, -2216]  gap 16
+   source wiki: Old Kingdom of Egypt
+   linked: Old Kingdom of Egypt | period of Ancient Egypt in the 3rd millennium BC | enwiki=Old Kingdom of Egypt | era, historical country, historical period | inc [-2707] dis [-2216] start [-2707] end [-2216]
+   other Q463871: Lower Egypt | northernmost region of Egypt | enwiki=Lower Egypt | region | inc [] dis [] start [] end []
+
+## Kamerun  map 1868..1870  linked Q668294 wd [1884, 1919]  gap 14
+   source wiki: Kamerun
+   linked: Kamerun | West African colony of the German Empire from 1884 to 1916 | enwiki=Kamerun | historical country, colony | inc [1884] dis [1919] start [] end []
+   other Q1009: Cameroon | sovereign state in West-Central Africa | enwiki=Cameroon | country, republic, sovereign state | inc [1960] dis [] start [] end []
+   other Q6357018: Kamerunoceras | genus of molluscs (fossil) | enwiki=Kamerunoceras | fossil taxon | inc [] dis [] start [-94300000] end [-89300000]
+   other Q6440874: Kamerunomus | genus of myriapods | enwiki=None | taxon | inc [] dis [] start [] end []
+   other Q100651428: Kamerun | publication on Cameroonian stamps by Ton Dietz | enwiki=None | version, edition or translation | inc [] dis [] start [] end []
+   other Q98381604: Kamerunweg | street in the city district of Badenstedt in Hanover, Germany | enwiki=None | street | inc [1937] dis [] start [] end []
+   other Q5042244: Kamerun campaign | theatre of WWI that involved the British, French and Belgian invasion of the German colony of Kamerun from August 1914 to March 1916 | enwiki=Kamerun campaign | military campaign | inc [] dis [] start [1914] end [1916]
+   other Q101434582: Kamerun | street in Königs Wusterhausen, Brandenburg, Germany | enwiki=None | street | inc [] dis [] start [] end []
+
+## Water Chenla  map 718..805  linked Q1057118 wd [550, 706]  gap 12
+   source wiki: Chenla
+   linked: Zhenla | former country | enwiki=Chenla | historical country | inc [550] dis [706] start [] end []
+   other Q2080326: Land Chenla | None | enwiki=None | historical country | inc [] dis [] start [] end []
+
+## Land Chenla  map 718..805  linked Q1057118 wd [550, 706]  gap 12
+   source wiki: Chenla
+   linked: Zhenla | former country | enwiki=Chenla | historical country | inc [550] dis [706] start [] end []
+   other Q2080326: Land Chenla | None | enwiki=None | historical country | inc [] dis [] start [] end []
+
+## Napoleonic Batavia Republic  map 1803..1805  linked Q4807130 wd [1652, 1795]  gap 8
+   source wiki: Dutch Cape Colony
+   linked: Dutch Cape Colony | Dutch colony in Southern Africa, 1652–1795 and 1802–1806 | enwiki=Dutch Cape Colony | colony | inc [1652] dis [1795] start [] end []
+
+## Cispadane Republic  map 1800..1802  linked Q463289 wd [1796, 1797]  gap 3
+   source wiki: Cispadane Republic
+   linked: Cispadane Republic | former country | enwiki=Cispadane Republic | historical country, sister republic | inc [1796] dis [1797] start [] end []
+
+## Pro-Habsburg Spain  map 1702..1708  linked Q600093 wd [1516, 1700]  gap 2
+   source wiki: Habsburg Spain
+   linked: Habsburg Spain | period of Spain under rule by the Spanish Branch of the House of Habsburg in the 16th and 17th centuries | enwiki=Habsburg Spain | royal house, historical country | inc [1516] dis [1700] start [1516] end [1700]
+
+## Janapada of Kāśī  map -600..-451  linked Q12660335 wd [-1001, -601]  gap 1
+   source wiki: Kāśī (kingdom)
+   linked: Kashi | Region of ancient India | enwiki=Kāśī (kingdom) | Mahajanapada, historical country | inc [-1000] dis [-600] start [] end []
+
+## Palmyrene Empire  map 261..269  linked Q877875 wd [270, 273]  gap 1
+   source wiki: Palmyrene Empire
+   linked: Palmyrene Empire | breakaway state from the Roman Empire (270–273) | enwiki=Palmyrene Empire | historical country | inc [270] dis [273] start [] end []
+
+## British Ceylon  map 1796..1814  linked Q918153 wd [1815, 1948]  gap 1
+   source wiki: British Ceylon
+   linked: British Ceylon | Sri Lankan British Crown colony | enwiki=British Ceylon | crown colony, administrative territorial entity, former entity | inc [1815] dis [1948] start [] end []
+
+## Republic of Uryankhay  map 1912..1913  linked Q56282586 wd [1914, 1921]  gap 1
+   source wiki: Uryankhay Krai
+   linked: Uryankhay Krai | 1914–1921 Russian protectorate in Tuva | enwiki=Uryankhay Krai | protectorate, Krais of the Russian Empire | inc [1914] dis [1921] start [] end []
+
+## Ukrainian People's Republic  map 1919..1919  linked Q1508143 wd [1918, 1918]  gap 1
+   source wiki: Ukrainian State
+   linked: Ukrainian State | anti-socialist government in Ukraine (except West Ukraine), 1918 | enwiki=Ukrainian State | historical country, sovereign state | inc [1918] dis [1918] start [] end []
+   other Q243610: Ukrainian People's Republic | country in Eastern Europe (1917–1921); government in exile (1921–1992) | enwiki=Ukrainian People's Republic | historical country, autonomous administrative territorial entity, sovereign state | inc [1917, 1918] dis [1921, 1992, 1918] start [] end []
+   other Q2381337: Ukrainian People's Republic of Soviets | 1917–1918 republic of the Russian SFSR | enwiki=Ukrainian People's Republic of Soviets | state, historical country | inc [1917] dis [1918] start [] end []
+   other Q9325466: Government of the Ukrainian People's Republic in exile | government in exile (1921–1992) | enwiki=Government of the Ukrainian People's Republic in exile | government-in-exile | inc [1921] dis [1992] start [] end []
+   other Q104782079: Ukrainian People's Republic currency 1918–1924 | None | enwiki=None | currency, obsolete currency | inc [] dis [] start [1918] end [1924]
+   other Q104817974: Ukrainian People's Republic currency 1917–1920 | None | enwiki=None | currency, obsolete currency | inc [] dis [] start [1917] end [1920]
+   other Q4470478: Ukrainian People's Republic Air Fleet | military unit | enwiki=Ukrainian People's Republic Air Fleet | air force | inc [1917] dis [1921] start [] end []
+   other Q142326669: Ukrainian People’s Republic 50-karbovanets note, АК 205, Minsk museum | banknote in the Belarusian State Museum of the History of the Great Patriotic War | enwiki=None | banknote | inc [] dis [] start [] end []
+
+## County of Besalú  map 898..989  linked Q1541642 wd [988, 1111]  gap 0
+   source wiki: County of Besalú
+   linked: County of Besalú | historical state | enwiki=County of Besalú | condado, historical country | inc [988] dis [1111] start [] end []
+
+## Duchy of Mecklenburg  map 1806..1870  linked Q2751106 wd [1701, 1815]  gap 0
+   source wiki: Duchy of Mecklenburg-Strelitz
+   linked: Duchy of Mecklenburg-Strelitz | former German duchy | enwiki=Duchy of Mecklenburg-Strelitz | state in the Confederation of the Rhine, historical country | inc [1701] dis [1815] start [] end []
+   other Q109252949: Duchy of Mecklenburg | monarchy in North Germany | enwiki=Duchy of Mecklenburg | historical country | inc [1471] dis [1701] start [] end []
+   other Q158445: Grand Duchy of Mecklenburg-Schwerin | German grand duchy (1815–1918) | enwiki=Grand Duchy of Mecklenburg-Schwerin | grand duchy, historical country, state in the Confederation of the Rhine | inc [1815] dis [1918] start [] end []
+   other Q11024667: Duchy of Mecklenburg-Schwerin | duchy in northern Germany created in 1701 | enwiki=Duchy of Mecklenburg-Schwerin | historical country, duchy, state in the Confederation of the Rhine | inc [1701] dis [1815] start [] end []
+   other Q161215: Grand Duchy of Mecklenburg-Strelitz | grand duchy (1701–1918) | enwiki=Grand Duchy of Mecklenburg-Strelitz | grand duchy, historical country | inc [1815] dis [1918] start [] end []
+
+## Duchy of Anhalt  map 1806..1870  linked Q16550783 wd [1863, 1918]  gap 0
+   source wiki: Duchy of Anhalt
+   linked: Duchy of Anhalt | historical German duchy | enwiki=Duchy of Anhalt | duchy, sovereign state, historical country | inc [1863] dis [1918] start [] end []
