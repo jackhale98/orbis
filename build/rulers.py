@@ -394,12 +394,12 @@ for s, lst in reigns.items():
         if t < lo - 1 or f > hi + 1 or t < f:
             continue
         # implausible reigns: a filled-in end that runs on for decades is dropped back to the one
-        # recorded date; recorded dates over 80 years apart are an error in the source
-        # (e.g. "Oshin, 1308–1991"), so the reign is left out. Louis XIV's 72 years stays.
+        # recorded date; recorded dates over 90 years apart are an error in the source
+        # (e.g. "Oshin, 1308–1991"), so the reign is left out. Louis XIV (72 years) and Sobhuza II (83) stay.
         if t - f > 60 and guessed:
             if r['f'] is not None: t = f
             else: f = t
-        if t - f > 80:
+        if t - f > 90:
             bad.append((s, r['n'], f, t))
             continue
         out.append([r['n'], r['q'], f, t, title_id(r['title'])])
