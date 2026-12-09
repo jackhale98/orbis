@@ -758,6 +758,17 @@ const inMonth = (y, m) => !S.month || y < S.year || (m || 0) <= S.month;
 // Where a war's lines meet: the centre of this year's battles if there are any (so it
 // follows the fighting); otherwise the war's own coordinates; and when Wikidata only
 // gives a broad region (e.g. "West Africa"), the point between the participants.
+// Great-circle distance in km.
+const kmBetween = (a, b) => { const r = Math.PI / 180, s = Math.sin(a[1] * r) * Math.sin(b[1] * r) + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.cos((a[0] - b[0]) * r); return 6371 * Math.acos(Math.min(1, Math.max(-1, s))); };
+// The centre of the biggest group of points within ~900 km of each other. For a war fought in
+// one region that's the plain centre; for one fought on several continents it's the main
+// theatre, instead of an average that lands in mid-ocean.
+function mainCluster(pts, km = 900) {
+  if (pts.length <= 2) return pts.length === 2 && kmBetween(pts[0], pts[1]) > km ? pts[0] : centroid(pts);
+  let best = null, bestN = -1;
+  for (const p of pts) { const n = pts.filter((q) => kmBetween(p, q) <= km).length; if (n > bestN) { bestN = n; best = p; } }
+  return centroid(pts.filter((q) => kmBetween(best, q) <= km));
+}
 function warHub(w, y, locs) {
   const W = E.wars[w], by = warBattlesYear.get(w);
   let bs = by && (by.get(y) || by.get(y - 1) || by.get(y + 1));
@@ -765,10 +776,14 @@ function warHub(w, y, locs) {
     const near = bs.filter((b) => E.battles[b][2] === y && E.battles[b][8] && Math.abs(E.battles[b][8] - S.month) <= 1);
     if (near.length) bs = near;
   }
-  if (bs) return centroid(bs.map((b) => [E.battles[b][3], E.battles[b][4]]));
+  if (bs) return mainCluster(bs.map((b) => [E.battles[b][3], E.battles[b][4]]));
+  // no battles that year: the war's own place, or (if it only has a centre of all its battles)
+  // the main theatre of all its battles, or the main group of the sides
+  const all = warBattles.get(w);
+  if (W[8] === 2 && all && all.length) return mainCluster(all.map((b) => [E.battles[b][3], E.battles[b][4]]));
   const broad = W[8] === 1 || W[8] === -1;
   if (W[5] != null && !(broad && locs.length > 1)) return [W[5], W[6]];
-  return locs.length > 1 ? centroid(locs.map((l) => l.p)) : W[5] != null ? [W[5], W[6]] : null;
+  return locs.length > 1 ? mainCluster(locs.map((l) => l.p), 1500) : W[5] != null ? [W[5], W[6]] : null;
 }
 
 function warGeometry(w, y, feats, hubs, props) {
@@ -939,11 +954,32 @@ function polityQids(n, y) {
   for (const i of chunkRows[chunkOf(y)] || []) { const r = P.rows[i]; if (r[0] === n && r[1] <= y && r[2] >= y && r[8] >= 0 && P.names[r[8]][2]) q.add(P.names[r[8]][2]); }
   return q;
 }
+// Is this Wikidata id used by another polity on the map in year y? (e.g. Xiongnu / Southern Xiongnu)
+function sharedNow(n, y) {
+  const q = P.names[n][2]; if (!q) return false;
+  return namesForQ(q).some((m) => P.names[m][0] !== P.names[n][0] && spanByName[m][0] <= y && spanByName[m][1] >= y);
+}
+// For a shared entry, keep a war only if its fighting (that year) was near this polity's land.
+function warNearPolity(w, n, y) {
+  const lp = polityRowsNow(n).map((i) => [P.rows[i][5], P.rows[i][6]]).filter((p) => p[0] != null);
+  if (!lp.length) return true;
+  const yy = Math.max(E.wars[w][2], Math.min(E.wars[w][3], y));
+  const hub = warHub(w, yy, []);
+  if (!hub) return true;
+  return lp.some((p) => kmBetween(p, hub) <= 1200);
+}
+function warNearPolityAt(w, n, y) {
+  const lp = P.rows.filter((r) => r[0] === n && r[1] <= y && r[2] >= y && r[5] != null).map((r) => [r[5], r[6]]);
+  if (!lp.length) return true;
+  const hub = warHub(w, Math.max(E.wars[w][2], Math.min(E.wars[w][3], y)), []);
+  return !hub || lp.some((p) => kmBetween(p, hub) <= 1200);
+}
 function polityWars(sel, y) {
   if (!E) return [];
   const qs = polityQids(sel.n, y), out = [];
   for (let i = 0; i < E.wars.length; i++) { const w = E.wars[i]; if (w[2] > y) break; if (w[3] >= y && !w.series && w[7].some((a) => qs.has(actorQ[a]))) out.push(i); }
-  return out.sort((a, b) => E.wars[b][4] - E.wars[a][4]);
+  const shared = sharedNow(sel.n, y);
+  return (shared ? out.filter((w) => warNearPolity(w, sel.n, y)) : out).sort((a, b) => E.wars[b][4] - E.wars[a][4]);
 }
 
 /* ---------------- sheet ---------------- */
@@ -1284,7 +1320,8 @@ function renderSel(update) {
     const n = c[7] ?? ns.find((m) => spanByName[m][0] <= c[4] && spanByName[m][1] >= c[3]) ?? ns[0];
     h += `<div class="kicker"><span class="dot cap"></span>Capital, ${ylinks(c[3], c[4])}</div><div class="sheet-title">${esc(c[0])}</div>`;
     const ci = cityNear(c[1], c[2], c[0]), cp = ci >= 0 ? popAt(CITIES[ci][3], y) : 0;
-    h += `<div class="sheet-sub">${n != null ? `Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a>` : ''}${ci >= 0 ? `${n != null ? '; ' : ''}${cp > 0 ? `about ${fmtPop(cp)} people in ${esc(yStr(y))}` : `no population estimate for ${esc(yStr(y))}`}` : ''}</div>`;
+    h += `<div class="sheet-sub">${n != null ? `Seat of <a href="#" data-act="name:${n}">${esc(P.names[n][0])}</a>` : ''}</div>`;
+    if (ci >= 0) h += `<div class="sheet-sub">${popText(CITIES[ci][3], y)}</div>`;
     if (ci >= 0) h += sparkline(CITIES[ci][3], y) + `<button class="more" data-act="city:${ci}">${esc(CITIES[ci][0])} as a city: population over time ›</button>`;
     sel.wiki ||= wikiTitle({ q: c[6] || null, name: c[0] });
     h += `<div data-wiki="cap:${sel.id}">${keepWiki && keepWiki.dataset.wiki === 'cap:' + sel.id ? keepWiki.innerHTML : wikiBlock(sel.wiki)}</div>`;
@@ -1344,7 +1381,7 @@ function renderSel(update) {
   } else if (sel.type === 'city') {
     const c = CITIES[sel.id], p = popAt(c[3], y);
     h += `<div class="kicker"><span class="dot" style="background:#ffd98a"></span>City</div><div class="sheet-title">${esc(c[0])}</div>`;
-    h += `<div class="sheet-sub">${p > 0 ? `About ${fmtPop(p)} people in ${esc(yStr(y))}` : `No population estimate for ${esc(yStr(y))}`}; estimates for ${ylinks(c[3][0], c[3][c[3].length - 2])}</div>`;
+    h += `<div class="sheet-sub">${popText(c[3], y)}</div>`;
     h += sparkline(c[3], y);
     const held = heldBy([c[1], c[2]], y);
     if (held.length) h += `<div class="chips">${held.map((n) => `<button class="chip" data-act="name:${n}"><i style="background:${PALETTE[P.rows.find((r) => r[0] === n)?.[4] || 0]}"></i>${esc(P.names[n][0])}</button>`).join('')}</div>`;
@@ -1885,6 +1922,29 @@ let CITIES = null, ANC = null;
 const PTYPE = { s: 'Settlement', v: 'Village', f: 'Fort', p: 'Port', t: 'Sanctuary / temple', o: 'Oasis' };
 // Population in year y, interpolated between the recorded estimates (none outside them,
 // except that cities still recorded after 1900 are carried to today).
+// What the estimates say for a year: a value between two estimates close together, the
+// nearest estimate when one is within 60 years, or nothing.
+function popInfo(series, y) {
+  const n = series.length / 2;
+  let lo = -1, hi = -1;
+  for (let i = 0; i < n; i++) { if (series[i * 2] <= y) lo = i; if (series[i * 2] >= y && hi < 0) hi = i; }
+  const at = (i) => [series[i * 2], series[i * 2 + 1]];
+  if (lo >= 0 && hi >= 0) {
+    const [ya, pa] = at(lo), [yb, pb] = at(hi);
+    if (ya === yb) return { p: pa, kind: 'exact', a: ya };
+    if (yb - ya <= 250) return { p: pa + (pb - pa) * ((y - ya) / (yb - ya)), kind: 'between', a: ya, b: yb };
+  }
+  const near = [lo, hi].filter((i) => i >= 0).map(at).sort((u, v) => Math.abs(u[0] - y) - Math.abs(v[0] - y))[0];
+  if (near && Math.abs(near[0] - y) <= 60) return { p: near[1], kind: 'nearest', a: near[0] };
+  return { p: 0, kind: 'none', a: lo >= 0 ? at(lo)[0] : null, b: hi >= 0 ? at(hi)[0] : null };
+}
+function popText(series, y) {
+  const i = popInfo(series, y);
+  if (i.kind === 'exact') return `About ${fmtPop(i.p)} people in ${esc(yStr(y))}`;
+  if (i.kind === 'between') return `About ${fmtPop(i.p)} people in ${esc(yStr(y))}, between estimates for ${ylink(i.a)} and ${ylink(i.b)}`;
+  if (i.kind === 'nearest') return `About ${fmtPop(i.p)} people in ${ylink(i.a)}, the nearest estimate`;
+  return `No population estimate near ${esc(yStr(y))}${i.a != null || i.b != null ? `; the nearest are for ${[i.a, i.b].filter((v) => v != null).map(ylink).join(' and ')}` : ''}`;
+}
 function popAt(series, y) {
   const n = series.length / 2; if (!n) return 0;
   const y0 = series[0], yl = series[(n - 1) * 2];
@@ -2020,7 +2080,8 @@ function lifeWars(n) {
   if (!qs.size) return [];
   const [f, t] = segSpan(n), out = [];
   for (let i = 0; i < E.wars.length; i++) { const w = E.wars[i]; if (w[2] > t) break; if (w[3] >= f && !w.series && w[7].some((a) => qs.has(actorQ[a]))) out.push(i); }
-  return out;
+  // a Wikidata entry shared with another polity at the time: keep wars fought near this one's land
+  return out.filter((w) => { const y = Math.max(f, Math.min(t, E.wars[w][2])); return !sharedNow(n, y) || warNearPolityAt(w, n, y); });
 }
 const shortName = (s) => s.replace(/ (of|von|de|di|da) [A-Z].*$/, '');
 const tickStep = (len) => [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => len / s <= 5) || 2000;
@@ -2550,4 +2611,4 @@ function layoutVars() {
 new ResizeObserver(layoutVars).observe($('#panel'));
 new MutationObserver(layoutVars).observe(sheetEl, { attributes: true, attributeFilter: ['class', 'hidden'] });
 
-window.orbis = { map, S, setYear, doAct, selectName, get P() { return P; }, diagReport: () => diagReport(), direct: () => { blobBroken = true; MAX_LOADED = 3; } }; // handy for debugging
+window.orbis = { map, S, setYear, doAct, selectName, get P() { return P; }, diagReport: () => diagReport(), direct: () => { blobBroken = true; MAX_LOADED = 3; }, warHub: (w, y) => warHub(w, y, []), popText: (s, y) => popText(s, y), polityWars: (n, y) => polityWars({ n }, y), get E() { return E; }, get CITIES() { return CITIES; } }; // handy for debugging

@@ -364,6 +364,7 @@ def title_id(t):
     return tix[t]
 
 rulers = {}
+bad = []
 for s, lst in reigns.items():
     lo, hi = span[s]
     # merge duplicates (same person, same start) from P39 and P35
@@ -381,18 +382,30 @@ for s, lst in reigns.items():
     out = []
     for i, r in enumerate(lst):
         f, t = r['f'], r['t']
+        guessed = False
         if t is None:
             nxt = next((x['f'] for x in lst[i + 1:] if x['f'] is not None and x['f'] > f), None)
             t = nxt if nxt is not None else f
+            guessed = nxt is not None
         if f is None:
             prv = next((x['t'] for x in reversed(lst[:i]) if x['t'] is not None and x['t'] < t), None)
             f = prv if prv is not None else t
+            guessed = guessed or prv is not None
         if t < lo - 1 or f > hi + 1 or t < f:
+            continue
+        # implausible reigns: a filled-in end that runs on for decades is dropped back to the one
+        # recorded date; recorded dates over 80 years apart are an error in the source
+        # (e.g. "Oshin, 1308–1991"), so the reign is left out. Louis XIV's 72 years stays.
+        if t - f > 60 and guessed:
+            if r['f'] is not None: t = f
+            else: f = t
+        if t - f > 80:
+            bad.append((s, r['n'], f, t))
             continue
         out.append([r['n'], r['q'], f, t, title_id(r['title'])])
     if out:
         rulers[s] = out
-log(sum(map(len, rulers.values())), 'reigns for', len(rulers), 'states')
+log(sum(map(len, rulers.values())), 'reigns for', len(rulers), 'states;', len(bad), 'implausible reigns left out:', bad[:12])
 
 # ---------- recorded predecessors / successors ----------
 log('succession…')
