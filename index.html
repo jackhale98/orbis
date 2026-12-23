@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Orbis — a historical atlas</title>
 <meta name="description" content="A fast historical atlas on a globe: borders, wars, battles, treaties and alliances from 3400 BC to today.">
 <meta name="theme-color" content="#070b14">
@@ -13,7 +13,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="preload" href="data/polities.json" as="fetch" crossorigin>
+<script src="data-versions.js"></script>
+<script>
+// start on the biggest file the first screen needs before the map engine has loaded
+(() => { const u = 'data/polities.json', v = self.ORBIS_DATA?.[u], l = document.createElement('link');
+  l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = v ? u + '?v=' + v : u; document.head.append(l); })();
+</script>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,15 +28,15 @@
 <div id="splash"><svg class="pw" viewBox="-46 -46 92 92" width="132" height="132" role="img" aria-label="Orbis"><clipPath id="cs"><circle r="40"/></clipPath><g clip-path="url(#cs)" stroke="#0f2136" stroke-width="2.2" stroke-linejoin="round"><path class="p" pathLength="100" d="M-42 -42 H6 L2 -18 L-14 -8 L-42 -12 Z" fill="#7fa7c9" style="animation-delay:0.00s"/><path class="p" pathLength="100" d="M6 -42 H42 V-4 L18 2 L2 -18 Z" fill="#b9a76a" style="animation-delay:0.18s"/><path class="p" pathLength="100" d="M-42 -12 L-14 -8 L-8 14 L-26 30 L-42 26 Z" fill="#8f86c2" style="animation-delay:0.36s"/><path class="p" pathLength="100" d="M-14 -8 L2 -18 L18 2 L12 22 L-8 14 Z" fill="#6fa39b" style="animation-delay:0.54s"/><path class="p" pathLength="100" d="M18 2 L42 -4 V42 H20 L12 22 Z" fill="#c78f7e" style="animation-delay:0.72s"/><path class="p" pathLength="100" d="M-42 26 L-26 30 L-8 14 L12 22 L20 42 H-42 Z" fill="#9fb98a" style="animation-delay:0.90s"/></g><circle r="40" fill="none" stroke="#e6e9e1" stroke-width="3.2"/><path class="st" d="M-0.5 -7.5 L1.6 -1.9 L7.6 -1.9 L2.8 1.7 L4.6 7.4 L-0.5 4 L-5.6 7.4 L-3.8 1.7 L-8.6 -1.9 L-2.6 -1.9 Z" fill="#fff" stroke="#0f2136" stroke-width="1.6" stroke-linejoin="round"/></svg><div class="logo">Orbis</div><div class="sub">Drawing the world…</div></div>
 
 <div id="topbar">
-  <button class="fab" id="btn-search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
-  <button class="fab" id="btn-year" aria-label="What's happening this year"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span class="badge" id="year-badge" hidden></span></button>
+  <button class="fab" id="btn-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+  <button class="fab" id="btn-year" aria-label="What's happening this year" title="What's happening this year"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span class="badge" id="year-badge" hidden></span></button>
   <div id="hint" hidden>What's happening this year</div>
-  <button class="fab" id="btn-random" aria-label="Random moment in history"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" class="pip"/><circle cx="15.5" cy="15.5" r="1.3" class="pip"/><circle cx="12" cy="12" r="1.3" class="pip"/><circle cx="15.5" cy="8.5" r="1.3" class="pip"/><circle cx="8.5" cy="15.5" r="1.3" class="pip"/></svg></button>
-  <button class="fab" id="btn-layers" aria-label="Layers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8.5 12 14l10-5.5z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg></button>
-  <button class="fab" id="btn-about" aria-label="About"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+  <button class="fab" id="btn-random" aria-label="Random moment in history" title="Random moment in history"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" class="pip"/><circle cx="15.5" cy="15.5" r="1.3" class="pip"/><circle cx="12" cy="12" r="1.3" class="pip"/><circle cx="15.5" cy="8.5" r="1.3" class="pip"/><circle cx="8.5" cy="15.5" r="1.3" class="pip"/></svg></button>
+  <button class="fab" id="btn-layers" aria-label="Layers" title="Layers" aria-expanded="false" aria-controls="layers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8.5 12 14l10-5.5z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg></button>
+  <button class="fab" id="btn-about" aria-label="About" title="About"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
 </div>
 
-<div id="layers" class="pop" hidden>
+<div id="layers" class="pop" role="group" aria-label="Layers" hidden>
   <div id="basewrap" hidden>
     <div class="pop-title">Map style</div>
     <div class="seg wide" id="basesel"><button data-base="plain">Plain</button><button data-base="relief">Relief</button><button data-base="sat">Satellite</button></div>
@@ -39,14 +44,14 @@
   <div class="pop-title">Show on the map</div>
   <label class="tog"><input type="checkbox" data-layer="wars" checked><span class="sw"></span><span class="dot war"></span>Wars <small>lines between the sides</small></label>
   <label class="tog"><input type="checkbox" data-layer="battles" checked><span class="sw"></span><span class="dot battle"></span>Battles <small>this year</small></label>
-  <label class="tog"><input type="checkbox" data-layer="treaties" checked><span class="sw"></span><span class="dot treaty"></span>Treaties <small>signed recently</small></label>
+  <label class="tog"><input type="checkbox" data-layer="treaties" checked><span class="sw"></span><span class="dot treaty"></span>Treaties <small>signed this year</small></label>
   <label class="tog"><input type="checkbox" data-layer="alliances" checked><span class="sw"></span><span class="dot ally"></span>Alliances &amp; unions</label>
   <label class="tog"><input type="checkbox" data-layer="events" checked><span class="sw"></span><span class="dot event"></span>Key events</label>
   <label class="tog"><input type="checkbox" data-layer="peoples" checked><span class="sw"></span><span class="dot people"></span>Peoples &amp; regions <small>non-state</small></label>
   <label class="tog"><input type="checkbox" data-layer="places" checked><span class="sw"></span><span class="dot place"></span>Cities &amp; ancient places</label>
   <label class="tog"><input type="checkbox" data-layer="capitals" checked><span class="sw"></span><span class="dot cap"></span>Capitals</label>
   <label class="tog"><input type="checkbox" data-layer="roads" checked><span class="sw"></span><span class="dot road"></span>Roman roads <small>312 BC – AD 1500</small></label>
-  <label class="tog"><input type="checkbox" data-layer="pop"><span class="sw"></span><span class="dot pop"></span>Population density <small>HYDE estimates</small></label>
+  <label class="tog"><input type="checkbox" data-layer="pop"><span class="sw"></span><span class="dot popd"></span>Population density <small>HYDE estimates</small></label>
   <label class="tog"><input type="checkbox" data-layer="empires" checked><span class="sw"></span><span class="dot empire"></span>Empire outlines</label>
   <label class="tog"><input type="checkbox" data-layer="saver"><span class="sw"></span><span class="dot saver"></span>Battery saver <small>lower resolution</small></label>
   <label class="tog"><input type="checkbox" data-layer="rivers" checked><span class="sw"></span><span class="dot river"></span>Rivers</label>
@@ -55,7 +60,7 @@
 
 <div id="panel">
   <div id="sheetwrap">
-  <div id="sheet" hidden>
+  <div id="sheet" role="region" aria-label="Details" tabindex="-1" hidden>
     <div class="grab"></div>
     <div id="sheet-head" aria-hidden="true"></div>
     <button class="x peekbtn" id="sheet-peek" aria-label="Collapse"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -71,29 +76,30 @@
       <button class="speed" id="speed" aria-label="Playback speed">1×</button>
       <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15l13-7.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></button>
     </div>
-    <div id="track"><div id="track-fill"></div><div id="ticks"></div><div id="thumb"></div><div id="bubble"></div></div>
+    <div id="track" role="slider" tabindex="0" aria-label="Year" aria-valuemin="-3400" aria-valuemax="2024"><div id="track-fill"></div><div id="ticks"></div><div id="thumb"></div><div id="bubble"></div></div>
   </div>
 </div>
 
-<div id="yearbox" class="modal" hidden>
+<div id="yearbox" class="modal" role="dialog" aria-modal="true" aria-labelledby="yb-title" tabindex="-1" hidden>
   <div class="card">
-    <div class="pop-title">Go to year</div>
-    <div class="yrow"><input id="yinput" inputmode="numeric" pattern="[0-9]*" placeholder="1453" maxlength="4">
+    <div class="pop-title" id="yb-title">Go to year</div>
+    <div class="yrow"><input id="yinput" aria-label="Year" aria-describedby="ynote" inputmode="numeric" pattern="[0-9]*" placeholder="1453" maxlength="4">
       <div class="seg"><button data-era="BC">BC</button><button data-era="AD" class="on">AD</button></div></div>
+    <p id="ynote" role="status"></p>
     <div class="quick" id="quick"></div>
     <div class="acts"><button id="ycancel">Cancel</button><button id="ygo" class="pri">Go</button></div>
   </div>
 </div>
 
-<div id="search" class="modal full" hidden>
-  <div class="sbar"><input id="q" type="search" placeholder="Search empires, wars, battles, treaties" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="scancel">Cancel</button></div>
+<div id="search" class="modal full" role="dialog" aria-modal="true" aria-label="Search" tabindex="-1" hidden>
+  <div class="sbar"><input id="q" type="search" placeholder="A state, war, battle, ruler, city or year" aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="scancel">Cancel</button></div>
   <div id="results"></div>
 </div>
 
-<div id="about" class="modal" hidden>
+<div id="about" class="modal" role="dialog" aria-modal="true" aria-labelledby="ab-title" tabindex="-1" hidden>
   <div class="card prose">
     <button class="modal-x" id="about-x" aria-label="Close">×</button>
-    <div class="pop-title">Orbis</div>
+    <div class="pop-title" id="ab-title">Orbis</div>
     <p>A historical atlas you can scrub through. Drag the timeline, tap a country to see who it was fighting and allied with, and tap a war line to follow it battle by battle.</p>
     <section id="offline" aria-label="Use Orbis offline"></section>
     <p><b>Borders:</b> <a href="https://github.com/Seshat-Global-History-Databank/cliopatria" target="_blank" rel="noopener">Cliopatria</a> by the Seshat Global History Databank (CC BY 4.0), simplified for speed.<br>
@@ -105,7 +111,8 @@
     <b>Summaries:</b> text from <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), each linked to its article.<br>
     <b>Coastlines, rivers, geography &amp; Relief map:</b> <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> (public domain).<br>
     <b>Satellite map:</b> NASA Blue Marble Next Generation (public domain). <b>Map engine:</b> MapLibre GL.</p>
-    <p class="muted">Tips: hold still on the timeline to fine-tune by single years · the speed button sets playback speed · the dice jumps somewhere random.</p>
+    <p class="muted">Tips: hold still on the timeline to fine-tune by single years · the speed button sets playback speed · the dice jumps somewhere random · “Share this view”, at the end of every entry, copies a link to it.</p>
+    <p class="muted keys">Keyboard: ← → one year (with Shift, ten) · Page Up / Down a century · Space play · G go to a year · / search · R random · W A S D and + − move the map · Esc close.</p>
     <p class="muted">Historic borders are approximate, and the further back you go, the more they're educated guesses. War data is only as complete as Wikidata.</p>
     <section id="dl" aria-label="Download the data"></section>
     <section id="diagbox"><div class="sec">Something not working?</div><p class="muted">Copy this report and send it along: it says what the app could and couldn’t load on this device.</p><div class="acts left"><button id="diag-copy">Copy report</button><span id="diag-st" class="muted"></span></div><div class="diag" id="diag" hidden></div></section>
@@ -114,11 +121,12 @@
   </div>
 </div>
 
-<div id="monthrail" aria-label="Months"></div>
+<div id="monthrail" role="group" aria-label="Months"></div>
 <div id="menu" class="menu" hidden></div>
 <button id="loading" hidden aria-label="Loading: show details"></button>
 <div id="loadpanel" hidden role="status" aria-live="polite"><div class="pop-title">What’s loading</div><div class="lp-list"></div><div class="lp-foot"></div><div class="lp-hint">Tap to close</div></div>
-<div id="toast" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="hover" aria-hidden="true" hidden></div>
 <button id="reveal" hidden aria-live="polite"></button>
 
 <script src="vendor/maplibre-gl.js"></script>
