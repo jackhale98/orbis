@@ -17,12 +17,16 @@ A fast, phone-first historical atlas. Spin a globe, drag the timeline from 3400 
 - **Cities & ancient places** (Layers): cities sized by their population that year — tap for a population chart; Pleiades ancient places appear as you zoom in.
 - **Tap geography** (seas, ranges, deserts, peaks, rivers, lakes) for its Wikipedia summary and who held it that year.
 - **Playback**: the speed button next to play goes from ⅒× to 4×. **Hold still on the timeline** to switch to fine mode and move one year at a time.
-- **Search** empires, wars, battles and treaties.
+- **Search** states, wars, battles, treaties, events, alliances, rulers, cities and ancient places. Words can come in any order and without punctuation ("battle hastings", "world war 2"); typing a year offers to go there.
+- **Share this view** at the end of any entry copies a link to it. The address always holds the whole view: `#y=1942&at=lon,lat,zoom&open=war:Q362`.
+- **On a wide screen** (or a phone on its side) entries open in a panel down the left, and pointing at anything on the map names it.
+- **Keyboard:** ← → one year (with Shift, ten), Page Up / Page Down a century, Space plays, G types a year, / searches, R is random, W A S D and + − move the map, Esc closes.
 
 ## How it's fast
 - No map server or build step at runtime: static files on GitHub Pages, MapLibre GL in globe mode.
 - Borders are pre-simplified TopoJSON split into 26 eras (~40–220 KB gzipped each). Changing the year only changes a filter on data already on the GPU side; neighbouring eras are pre-loaded in the background.
 - A service worker caches everything after the first visit, so it opens instantly and works offline.
+- The data files refer to each other by position, so each is requested by a hash of its contents (`build/data_versions.py`, run at deploy). Two versions can't be mixed, and unchanged files aren't downloaded again.
 
 ## Data
 | What | Source | Licence |
@@ -47,9 +51,14 @@ Better data for a particular period or region can be layered on top: list it in 
 
 ## Rebuilding data
 - **Events:** the *Build event data from Wikidata* workflow runs monthly (or run it by hand from the Actions tab). It writes `data/events.json` and redeploys.
+- **Rulers and capitals:** the *rulers* workflow runs `build/rulers.py`. Mistakes in Wikidata that can't wait for a fix there are corrected in `build/ruler_fixes.json`.
+- **Checks:** `python3 build/check_data.py` looks for impossible dates, broken references and big losses. The workflows run it before committing or publishing data, so a failed query can't replace good data.
 - **Borders:** `python3 build/borders.py` (reads `build/sources.json`; needs `shapely` and `mapshaper`), then commit `data/`.
 - **Geography:** `python3 build/geography.py`.
 - **Imagery:** the *Build imagery tiles* workflow cuts WebP tiles (`build/imagery.py`) and publishes them to the `tiles` branch, which is merged in at deploy time so `main` stays small.
+
+## Tests
+`node tests/app.mjs` opens the app in Chromium (needs [Playwright](https://playwright.dev)) and checks what a visitor would notice; add names to run only some, e.g. `node tests/app.mjs search sw`. The *Tests* workflow runs them on every push.
 
 ## Downloading the data
 

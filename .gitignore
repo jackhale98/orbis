@@ -3,3 +3,4 @@ build/cache/
 tiles/
 downloads
 summaries/
+node_modules/
