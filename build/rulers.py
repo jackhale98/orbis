@@ -3,7 +3,8 @@
 
 Runs in GitHub Actions (needs open internet). Reads data/polities.json (for the Wikidata
 ids and year spans of the mapped polities) and writes:
-  data/rulers.json    {"t": [titles], "p": {qid: [[name, personQid, from, to, title], ...]},
+  data/rulers.json    {"t": [titles], "p": {qid: [[name, personQid, from, to, title(, 1)], ...]},
+                       (a sixth value of 1 = still in office: no end recorded, "to" is the map's last year)
                        "s": {qid: [[replaces...], [replaced by...]]}}
   data/capitals.json  {"c": [[name, lon, lat, from, to, stateQid, capitalQid, polity name index], ...]}
 
@@ -95,6 +96,8 @@ def by_state(template, ids, n=BATCH, soft=False):
     return [b for x in res for b in x]
 
 
+# Names: Wikidata keeps many people's names only as the language-neutral ("mul") label, so every query
+# below falls back to that when there is no English one.
 # "is a kind of head of state": up to four subclass steps from the office (king of X -> king -> monarch -> head of state)
 HOS = '(wdt:P31|wdt:P279)/wdt:P279?/wdt:P279?/wdt:P279? wd:Q48352'
 
@@ -135,7 +138,7 @@ for b in by_state('''SELECT ?s ?c ?cl ?co ?st ?en ?rk WHERE {
   ?s p:P36 ?x . ?x ps:P36 ?c ; wikibase:rank ?rk . FILTER(?rk != wikibase:DeprecatedRank)
   OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
   OPTIONAL { ?c wdt:P625 ?co }
-  OPTIONAL { ?c rdfs:label ?cl . FILTER(LANG(?cl) = "en") }
+  OPTIONAL { ?c rdfs:label ?clE . FILTER(LANG(?clE) = "en") } OPTIONAL { ?c rdfs:label ?clM . FILTER(LANG(?clM) = "mul") } BIND(COALESCE(?clE, ?clM) AS ?cl)
 }''', ids):
     s, co, nm = qid(b['s']['value']), point(val(b, 'co')), val(b, 'cl')
     if not co or not nm:
@@ -279,13 +282,18 @@ except Exception as e:                                  # never lose capitals ov
     log('territory check skipped:', e)
 
 # ---------- heads of state ----------
+FIX = json.load(open(os.path.join(ROOT, 'build', 'ruler_fixes.json'), encoding='utf-8'))
+# entries under which Wikidata keeps the later rulers of a state the map ties to an older entry
+also = FIX['continued_as']
+map_ids = ids
+ids = sorted(set(ids) | set(also.values()))
 log('offices…')
 offices = defaultdict(set)      # office -> states
 office_label = {}
 for b in by_state('''SELECT ?s ?o ?ol WHERE {
   VALUES ?s { VALS }
   ?s wdt:P1906 ?o .
-  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+  OPTIONAL { ?o rdfs:label ?olE . FILTER(LANG(?olE) = "en") } OPTIONAL { ?o rdfs:label ?olM . FILTER(LANG(?olM) = "mul") } BIND(COALESCE(?olE, ?olM) AS ?ol)
 }''', ids):
     o = qid(b['o']['value'])
     offices[o].add(qid(b['s']['value']))
@@ -295,12 +303,13 @@ log(len(offices), 'offices named by the states')
 for b in by_state('''SELECT ?s ?o ?ol WHERE {
   VALUES ?s { VALS }
   ?o wdt:P1001 ?s . ?o HOS .
-  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+  OPTIONAL { ?o rdfs:label ?olE . FILTER(LANG(?olE) = "en") } OPTIONAL { ?o rdfs:label ?olM . FILTER(LANG(?olM) = "mul") } BIND(COALESCE(?olE, ?olM) AS ?ol)
 }'''.replace('HOS', HOS), ids, 50, soft=True):
     o = qid(b['o']['value'])
     offices[o].add(qid(b['s']['value']))
     office_label.setdefault(o, val(b, 'ol') or '')
 log(len(offices), 'offices incl. those with a jurisdiction')
+office_label.update(FIX['office_labels'])
 
 counts = {}
 for res in run_all([f'SELECT ?o (COUNT(DISTINCT ?h) AS ?n) WHERE {{ VALUES ?o {{ {v} }} ?h p:P39/ps:P39 ?o }} GROUP BY ?o'
@@ -316,7 +325,7 @@ for res in run_all([f'''SELECT ?o ?h ?hl ?st ?en WHERE {{
   VALUES ?o {{ {v} }}
   ?h p:P39 ?x . ?x ps:P39 ?o . ?h wdt:P31 wd:Q5 .
   OPTIONAL {{ ?x pq:P580 ?st }} OPTIONAL {{ ?x pq:P582 ?en }}
-  OPTIONAL {{ ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }}
+  OPTIONAL {{ ?h rdfs:label ?hlE . FILTER(LANG(?hlE) = "en") }} OPTIONAL {{ ?h rdfs:label ?hlM . FILTER(LANG(?hlM) = "mul") }} BIND(COALESCE(?hlE, ?hlM) AS ?hl)
 }}''' for v in batches(use, 40)]):
     for b in res:
         o, nm = qid(b['o']['value']), val(b, 'hl')
@@ -331,7 +340,7 @@ for b in by_state('''SELECT ?s ?h ?hl ?st ?en WHERE {
   VALUES ?s { VALS }
   ?s p:P35 ?x . ?x ps:P35 ?h . ?h wdt:P31 wd:Q5 .
   OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
-  OPTIONAL { ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }
+  OPTIONAL { ?h rdfs:label ?hlE . FILTER(LANG(?hlE) = "en") } OPTIONAL { ?h rdfs:label ?hlM . FILTER(LANG(?hlM) = "mul") } BIND(COALESCE(?hlE, ?hlM) AS ?hl)
 }''', ids):
     s, nm = qid(b['s']['value']), val(b, 'hl')
     f, t = year(val(b, 'st')), year(val(b, 'en'))
@@ -348,14 +357,35 @@ for b in by_state('''SELECT DISTINCT ?s ?h ?hl ?st ?en ?ol WHERE {
   ?h p:P39 ?x . ?x ps:P39 ?o . ?h wdt:P31 wd:Q5 .
   ?o HOS .
   OPTIONAL { ?x pq:P580 ?st } OPTIONAL { ?x pq:P582 ?en }
-  OPTIONAL { ?h rdfs:label ?hl . FILTER(LANG(?hl) = "en") }
-  OPTIONAL { ?o rdfs:label ?ol . FILTER(LANG(?ol) = "en") }
+  OPTIONAL { ?h rdfs:label ?hlE . FILTER(LANG(?hlE) = "en") } OPTIONAL { ?h rdfs:label ?hlM . FILTER(LANG(?hlM) = "mul") } BIND(COALESCE(?hlE, ?hlM) AS ?hl)
+  OPTIONAL { ?o rdfs:label ?olE . FILTER(LANG(?olE) = "en") } OPTIONAL { ?o rdfs:label ?olM . FILTER(LANG(?olM) = "mul") } BIND(COALESCE(?olE, ?olM) AS ?ol)
 }'''.replace('HOS', HOS), ids, 50, soft=True):
     s, nm = qid(b['s']['value']), val(b, 'hl')
     f, t = year(val(b, 'st')), year(val(b, 'en'))
     if not nm or (f is None and t is None):
         continue
     reigns[s].append(dict(n=nm, q=qid(b['h']['value']), f=f, t=t, title=(val(b, 'ol') or '').capitalize()))
+
+# Reigns with no recorded end: the holder's death bounds them, and one with neither an end, a
+# successor nor a death, in a state that is still on the map, is the present head of state.
+log('deaths of holders with no recorded end…')
+open_ids = {r['q'] for lst in reigns.values() for r in lst if r['t'] is None}
+died = {}
+for b in by_state('''SELECT ?s ?d WHERE { VALUES ?s { VALS } ?s wdt:P570 ?d . }''', open_ids):
+    y_ = year(val(b, 'd'))
+    if y_ is not None:
+        q_ = qid(b['s']['value'])
+        died[q_] = max(y_, died.get(q_, y_))
+log(len(open_ids), 'holders with no recorded end,', len(died), 'of them dead')
+LAST = P['chunks'][-1] - 1     # the last year on the map
+
+skip_title = re.compile(FIX['not_offices'], re.I)
+for s in reigns:
+    reigns[s] = [r for r in reigns[s] if r['q'] not in FIX['not_rulers'] and not skip_title.search(r['title'] or '')]
+for s, a in also.items():
+    reigns[s] = reigns[s] + reigns.get(a, [])
+reigns = {s: lst for s, lst in reigns.items() if s in span}
+ids = map_ids
 
 titles, tix = [], {}
 def title_id(t):
@@ -373,7 +403,12 @@ for s, lst in reigns.items():
         k = (r['q'], r['f'] if r['f'] is not None else r['t'])
         if k in m:
             o = m[k]
-            o['t'] = o['t'] if o['t'] is not None else r['t']
+            # acting for a few months and then in office with no recorded end: still open
+            short = [x['t'] for x in (o, r) if x['t'] is not None]
+            if len(short) == 1 and r['f'] is not None and short[0] <= r['f']:
+                o['t'] = None
+            else:
+                o['t'] = max((x for x in (o['t'], r['t']) if x is not None), default=None)   # acting, then elected, in one year
             o['f'] = o['f'] if o['f'] is not None else r['f']
             o['title'] = o['title'] or r['title']
         else:
@@ -383,15 +418,23 @@ for s, lst in reigns.items():
     for i, r in enumerate(lst):
         f, t = r['f'], r['t']
         guessed = False
+        now = False
         if t is None:
             nxt = next((x['f'] for x in lst[i + 1:] if x['f'] is not None and x['f'] > f), None)
-            t = nxt if nxt is not None else f
-            guessed = nxt is not None
+            dead = died.get(r['q'])
+            ends = [e for e in (nxt, dead) if e is not None and e >= f]
+            if ends:
+                t = min(ends)
+                guessed = True
+            elif nxt is None and dead is None and hi >= LAST and f >= LAST - 80:
+                t, now = max(f, LAST), True
+            else:
+                t = f
         if f is None:
             prv = next((x['t'] for x in reversed(lst[:i]) if x['t'] is not None and x['t'] < t), None)
             f = prv if prv is not None else t
             guessed = guessed or prv is not None
-        if t < lo - 1 or f > hi + 1 or t < f:
+        if t < lo - 1 or f > hi + 1 or f > LAST or t < f:
             continue
         # implausible reigns: a filled-in end that runs on for decades is dropped back to the one
         # recorded date; recorded dates over 90 years apart are an error in the source
@@ -402,7 +445,10 @@ for s, lst in reigns.items():
         if t - f > 90:
             bad.append((s, r['n'], f, t))
             continue
-        out.append([r['n'], r['q'], f, t, title_id(r['title'])])
+        out.append([r['n'], r['q'], f, t, title_id(r['title'])] + ([1] if now else []))
+    # the same reign recorded twice (once with only its end, or under two entries for the state)
+    out.sort(key=lambda r: (r[2], r[3]))
+    out = [r for i, r in enumerate(out) if not any(x[1:4] == r[1:4] for x in out[:i])]
     if out:
         rulers[s] = out
 log(sum(map(len, rulers.values())), 'reigns for', len(rulers), 'states;', len(bad), 'implausible reigns left out:', bad[:12])

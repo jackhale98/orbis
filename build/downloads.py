@@ -113,9 +113,10 @@ an = lambda ids: '; '.join(A[a][1] for a in ids)
 aq = lambda ids: '; '.join(A[a][0] for a in ids)
 mo = lambda m: m or None
 W = E['wars']
+END = {0: 'recorded', 1: 'still going on', 2: 'no end recorded'}
 table('wars.csv', 'Wars', 'Wars with their years, sides and a location (own coordinates, or the centre of their battles).', LIC['wikidata'], 'Conflict',
-      ['wikidata', 'title', 'start', 'end', 'lon', 'lat', 'location_basis', 'participants', 'participant_wikidata', 'wikipedia_languages'],
-      ([w[0], w[1], w[2], w[3], w[5], w[6], {0: 'own coordinates', 1: 'broad location', 2: 'centre of its battles', -1: None}.get(w[8]), an(w[7]), aq(w[7]), w[4]] for w in W))
+      ['wikidata', 'title', 'start', 'end', 'end_basis', 'lon', 'lat', 'location_basis', 'participants', 'participant_wikidata', 'wikipedia_languages'],
+      ([w[0], w[1], w[2], w[3], END[w[9] if len(w) > 9 else 0], w[5], w[6], {0: 'own coordinates', 1: 'broad location', 2: 'centre of its battles', -1: None}.get(w[8]), an(w[7]), aq(w[7]), w[4]] for w in W))
 table('battles.csv', 'Battles and sieges', 'Battles with year, month where known, place, the war they belong to and the sides.', LIC['wikidata'], 'Conflict',
       ['wikidata', 'title', 'year', 'month', 'lon', 'lat', 'war', 'war_wikidata', 'participants', 'participant_wikidata', 'wikipedia_languages'],
       ([b[0], b[1], b[2], mo(b[8]), b[3], b[4], W[b[5]][1] if b[5] >= 0 else None, W[b[5]][0] if b[5] >= 0 else None, an(b[7]), aq(b[7]), b[6]] for b in E['battles']))
@@ -134,8 +135,8 @@ for n in names:
 if os.path.exists(D('rulers.json')):
     R = load('rulers.json')
     table('rulers.csv', 'Rulers', 'Heads of state of each mapped state with their reigns and title.', LIC['wikidata'], 'Government',
-          ['state', 'state_wikidata', 'ruler', 'ruler_wikidata', 'from', 'to', 'title'],
-          ([qname.get(q, q), q, r[0], r[1], r[2], r[3], R['t'][r[4]] if r[4] is not None else None] for q, lst in R['p'].items() for r in lst))
+          ['state', 'state_wikidata', 'ruler', 'ruler_wikidata', 'from', 'to', 'title', 'still_in_office'],
+          ([qname.get(q, q), q, r[0], r[1], r[2], r[3], R['t'][r[4]] if r[4] is not None else None, 'yes' if len(r) > 5 and r[5] else None] for q, lst in R['p'].items() for r in lst))
     table('recorded_succession.csv', 'Recorded predecessors and successors', 'The states each one replaced or was replaced by, as recorded on Wikidata.', LIC['wikidata'], 'Government',
           ['state', 'state_wikidata', 'relation', 'other', 'other_wikidata'],
           ([qname.get(q, q), q, rel, qname.get(o, o), o] for q, (pre, suc) in R['s'].items() for rel, lst in (('replaced', pre), ('replaced by', suc)) for o in lst))
@@ -158,7 +159,7 @@ table('city_populations.csv', 'City populations', 'Estimated populations of hist
       ['city', 'lon', 'lat', 'year', 'population'],
       ([c[0], c[1], c[2], c[3][k], c[3][k + 1]] for c in C['cities'] for k in range(0, len(c[3]), 2)))
 PL = load('places', 'pleiades.json')
-PTYPE = {'s': 'settlement', 'v': 'villa', 'f': 'fort', 'p': 'port', 't': 'temple or sanctuary', 'o': 'other'}
+PTYPE = {'s': 'settlement', 'v': 'village', 'f': 'fort', 'p': 'port', 't': 'temple or sanctuary', 'o': 'oasis'}
 table('ancient_places.csv', 'Ancient places', 'Ancient settlements, forts, ports and sanctuaries from the Pleiades gazetteer.', LIC['pleiades'], 'Places',
       ['name', 'lon', 'lat', 'from', 'to', 'type', 'pleiades_id', 'pleiades_url'],
       ([p[0], p[1], p[2], p[3], p[4], PTYPE.get(p[5], p[5]), p[7], f'https://pleiades.stoa.org/places/{p[7]}'] for p in PL['places']))

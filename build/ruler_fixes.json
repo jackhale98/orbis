@@ -1,0 +1,21 @@
+{
+ "about": "Hand-checked corrections to Wikidata, applied by build/rulers.py. Remove an entry once Wikidata itself is right.",
+ "not_rulers": {
+  "Q87647885": "listed as head of state of Spain from 2018, pushing Felipe VI off the list",
+  "Q101557330": "head of a Gabala district body, listed as President of Azerbaijan",
+  "Q5680106": "foreign minister who claimed to act for Niger's deposed president in 2023"
+ },
+ "office_labels": {
+  "Q841760": "President of Cyprus"
+ },
+ "not_offices": "emeritus|olympic|traditional chief",
+ "continued_as": {
+  "Q174193": "Q145",
+  "Q13426199": "Q865",
+  "Q5555325": "Q117",
+  "Q5622720": "Q734",
+  "Q14920623": "Q1044",
+  "Q14759030": "Q1027"
+ },
+ "about_continued_as": "the map ties these states to an earlier entry (UK of GB & Ireland, ROC 1912-49, the dominions of Ghana, Guyana, Sierra Leone, Mauritius); later rulers are recorded under the entry on the right"
+}

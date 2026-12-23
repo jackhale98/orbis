@@ -82,6 +82,7 @@ EVENT_GROUPS = {
 }
 
 BATCH = 250
+MIN_Y, MAX_Y = -3400, 2024     # the years the borders cover: anything outside them can't be shown
 
 
 def ids_of(classes, min_sl=0):
@@ -112,7 +113,7 @@ def items(classes, part_of=False, min_sl=0):
   OPTIONAL {{ ?x wdt:P625 ?c }}
   OPTIONAL {{ ?x wdt:P276 ?l . ?l wdt:P625 ?lc }}
   OPTIONAL {{ ?x wikibase:sitelinks ?sl }}
-  OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+  OPTIONAL {{ ?x rdfs:label ?labE . FILTER(LANG(?labE) = "en") }} OPTIONAL {{ ?x rdfs:label ?labM . FILTER(LANG(?labM) = "mul") }} BIND(COALESCE(?labE, ?labM) AS ?lab)
   OPTIONAL {{ ?art schema:about ?x ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title }}
   {"OPTIONAL { ?x wdt:P361 ?y }" if part_of else ""}
 }}''')
@@ -125,6 +126,8 @@ def items(classes, part_of=False, min_sl=0):
                     o['s'] = year(val(b, k))
                     prec = int(val(b, pk) or 0) if pk else 0
                     o['m'] = int(val(b, k)[-15:-13]) if prec >= 10 and o['s'] > 0 else 0
+            if val(b, 's1') or val(b, 's3'):
+                o['span'] = True      # has a start (not just a point in time), so it should have an end
             for k in ('e1', 'e2'):
                 if val(b, k) and o['e'] is None:
                     o['e'] = year(val(b, k))
@@ -153,6 +156,22 @@ def links(ids, pattern):
     return m
 
 
+def previous_events(kind):
+    try:
+        d = json.load(open(OUT, encoding='utf-8'))
+    except Exception:
+        return {}, {}
+    ev, ep = {}, {}
+    for e in d.get('events', []):
+        if e[8] == kind:
+            ev[e[0]] = {'id': e[0], 's': e[2], 'e': e[3], 'c': (e[4], e[5]), 'sl': e[6], 'lab': e[1], 'title': e[1],
+                        'y': set(), 'own': True, 'm': e[9], 'kind': kind}
+            ps = {d['actors'][a][0] for a in e[7]}
+            if ps:
+                ep[e[0]] = ps
+    return ev, ep
+
+
 def fetch():
     log('wars…')
     wars = items(WAR_CLASSES)
@@ -177,7 +196,10 @@ def fetch():
             got = items(classes, min_sl=min_sl)
             links_ = links([k for k, o in got.items() if o['c']], '{ ?x wdt:P710 ?p }')
         except SystemExit:
-            print('  skipped (query failed)', flush=True); continue
+            # keep what the last build had for this kind, rather than publishing without it
+            old, old_ep = previous_events(kind)
+            events.update(old); ep.update(old_ep)
+            print(f'  query failed: kept the {len(old)} from the last build', flush=True); continue
         n = 0
         for k, o in got.items():
             if k in wars or k in battles or k in treaties or o['sl'] < min_sl or not o['c']:
@@ -189,7 +211,56 @@ def fetch():
     return wars, wp, battles, bp, treaties, tp, events, ep
 
 
-def derive(wars, wp, battles, bp):
+def wiki_text(titles):
+    """Short description and opening sentence of English Wikipedia articles: {title: text}."""
+    out = {}
+    for i in range(0, len(titles), 20):
+        q = urllib.parse.urlencode({'action': 'query', 'prop': 'extracts|pageprops', 'exintro': 1, 'explaintext': 1, 'exsentences': 1,
+                                    'exlimit': 20, 'ppprop': 'wikibase-shortdesc', 'format': 'json', 'formatversion': 2, 'titles': '|'.join(titles[i:i + 20])})
+        for k in range(6):
+            try:
+                req = urllib.request.Request('https://en.wikipedia.org/w/api.php?' + q, headers={'User-Agent': UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    for p in json.load(r).get('query', {}).get('pages', []):
+                        out[p['title']] = (p.get('pageprops') or {}).get('wikibase-shortdesc', '') + ' | ' + (p.get('extract') or '')
+                break
+            except Exception as e:
+                wait = 10 * 2 ** k
+                if getattr(e, 'headers', None) and str(e.headers.get('Retry-After', '')).isdigit():
+                    wait = min(300, max(wait, int(e.headers['Retry-After'])))
+                print(f'  wikipedia failed ({e}); retry in {wait}s', flush=True); time.sleep(wait)
+        time.sleep(1)
+    return out
+
+
+ONGOING_RE = re.compile(r'\bongoing\b|[–-]\s*present\b|\b(to|until) (the )?present\b', re.I)
+
+
+# going on, though neither Wikidata nor the article's first sentence says so in as many words
+ALSO_ONGOING = {'Q1413732', 'Q16960307', 'Q327237', 'Q179275', 'Q2652686'}
+# (Kashmir conflict, Allied Democratic Forces insurgency, Kivu conflict, Insurgency in Khyber Pakhtunkhwa, Kachin conflict)
+
+
+def find_ongoing(wars, battles):
+    """Wars with no recorded end that are still being fought. Wikidata doesn't say which those are
+    (a missing end date usually just means nobody entered it), so ask Wikipedia: "(2014–present)"
+    in the title, or "ongoing" / "–present" in the short description or first sentence."""
+    cand = [w for w in wars.values() if w['e'] is None and w['s'] is not None and w['s'] >= 1900 and w.get('span')]
+    desc = {qid(b['x']['value']): val(b, 'd') for res in run_all(
+        [f'SELECT ?x ?d WHERE {{ VALUES ?x {{ {v} }} ?x schema:description ?d . FILTER(LANG(?d) = "en") }}' for v in batches(sorted(w['id'] for w in cand))]) for b in res}
+    text = wiki_text(sorted({w['title'] for w in cand if w['title']}))
+    try:       # an article that couldn't be fetched this time keeps what the last build said
+        before = {w[0] for w in json.load(open(OUT, encoding='utf-8'))['wars'] if len(w) > 9 and w[9] == 1}
+    except Exception:
+        before = set()
+    out = {w['id'] for w in cand if ONGOING_RE.search(f"{w['title'] or w['lab'] or ''} | {desc.get(w['id'], '')} | {text.get(w['title'], '')}")
+           or (w['title'] and w['title'] not in text and w['id'] in before)}
+    out |= {i for i in ALSO_ONGOING if i in wars and wars[i]['e'] is None}
+    log(f'  {len(cand)} wars since 1900 with no end date, {len(out)} still going on:', sorted(wars[i]['title'] or wars[i]['lab'] or i for i in out))
+    return out
+
+
+def derive(wars, wp, battles, bp, ongoing=frozenset()):
     # Battles that are "part of" a war inherit its participants when they have none.
     for b in battles.values():
         if b['id'] not in bp:
@@ -207,8 +278,14 @@ def derive(wars, wp, battles, bp):
         bs = [b['s'] for b in war_battles[w['id']] if b['s'] is not None]
         if w['s'] is None and bs:
             w['s'] = min(bs)
-        if w['e'] is None and bs:
-            w['e'] = max(bs)
+        # no recorded end: 1 = still going on, 2 = simply not recorded (the end is a lower bound)
+        w['open'] = 0
+        if w['e'] is None:
+            w['open'] = 1 if w['id'] in ongoing else 2 if w.get('span') else 0
+            if w['open'] == 1:
+                w['e'] = MAX_Y
+            elif bs:
+                w['e'] = max(bs)
         pts = [b['c'] for b in war_battles[w['id']] if b['c']]
         # Prefer the war's own coordinates; otherwise the centre of its battles beats a
         # broad "location" (Wikidata often lists continents, e.g. "Africa" for WWI).
@@ -316,7 +393,7 @@ def fetch_actors(wp, bp, tp, actors, ep=None):
     def fold_batch(vals):
         q = f'''SELECT ?x ?c ?lab ?mil WHERE {{ VALUES ?x {{ {vals} }} ?x wdt:P17 ?c .
           FILTER NOT EXISTS {{ ?x wdt:P36 ?cap }}
-          OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+          OPTIONAL {{ ?x rdfs:label ?labE . FILTER(LANG(?labE) = "en") }} OPTIONAL {{ ?x rdfs:label ?labM . FILTER(LANG(?labM) = "mul") }} BIND(COALESCE(?labE, ?labM) AS ?lab)
           OPTIONAL {{ VALUES ?k {{ {MIL_K} }} ?x wdt:P31/wdt:P279* ?k . BIND(1 AS ?mil) }} }}'''
         try:
             return sparql(q, tries=2)
@@ -340,7 +417,7 @@ def fetch_actors(wp, bp, tp, actors, ep=None):
         chunk = ' '.join('wd:' + x for x in ids[i:i + 400])
         qs.append(f'''SELECT ?x ?lab ?c ?cc ?hc WHERE {{
       VALUES ?x {{ {chunk} }}
-      OPTIONAL {{ ?x rdfs:label ?lab . FILTER(LANG(?lab) = "en") }}
+      OPTIONAL {{ ?x rdfs:label ?labE . FILTER(LANG(?labE) = "en") }} OPTIONAL {{ ?x rdfs:label ?labM . FILTER(LANG(?labM) = "mul") }} BIND(COALESCE(?labE, ?labM) AS ?lab)
       OPTIONAL {{ ?x wdt:P625 ?c }}
       OPTIONAL {{ ?x wdt:P36 ?cap . ?cap wdt:P625 ?cc }}
       OPTIONAL {{ ?x wdt:P159 ?hq . ?hq wdt:P625 ?hc }}
@@ -385,7 +462,7 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
 
     def keep(o):
         # needs a date, and a name (items without an English label would show as "Q123")
-        return o['s'] is not None and o['s'] <= 2026 and not re.match(r'^Q\d+$', label(o))
+        return o['s'] is not None and MIN_Y <= o['s'] <= MAX_Y and not re.match(r'^Q\d+$', label(o))
 
 
     actor_list = sorted(actors)
@@ -404,7 +481,7 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
         'sources': credits,
         'fields': {
             'actors': ['qid', 'label', 'lon', 'lat'],
-            'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors', 'hub (0 own coords, 1 broad location, 2 battle centre, -1 none)'],
+            'wars': ['qid', 'title', 'start', 'end', 'sitelinks', 'lon', 'lat', 'actors', 'hub (0 own coords, 1 broad location, 2 battle centre, -1 none)', 'end (0 recorded, 1 still going on, 2 not recorded)'],
             'battles': ['qid', 'title', 'year', 'lon', 'lat', 'war', 'sitelinks', 'actors', 'month (0 unknown)'],
             'treaties': ['qid', 'title', 'year', 'lon', 'lat', 'sitelinks', 'actors', 'month'],
             'events': ['qid', 'title', 'start', 'end', 'lon', 'lat', 'sitelinks', 'actors', 'kind', 'month'],
@@ -420,7 +497,7 @@ def assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events=None, 
     for w in war_list:
         c = w['c'] or (None, None)
         e = w['e'] if (w['e'] is not None and w['e'] >= w['s']) else w['s']
-        out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ())), w.get('hk', -1)])
+        out['wars'].append([w['id'], label(w), w['s'], e, w['sl'], c[0], c[1], refs(wp.get(w['id'], ())), w.get('hk', -1), w.get('open', 0)])
     for b in sorted((b for b in battles.values() if keep(b) and b['c']), key=lambda b: b['s']):
         war = next((widx[y] for y in b['y'] if y in widx), -1)
         out['battles'].append([b['id'], label(b), b['s'], b['c'][0], b['c'][1], war, b['sl'], refs(bp.get(b['id'], ())), b.get('m', 0)])
@@ -455,7 +532,7 @@ if __name__ == '__main__':
     credits = [{'id': 'wikidata', 'title': 'Wikidata', 'license': 'CC0', 'homepage': 'https://www.wikidata.org'}]
     credits += merge_extras(wars, wp, battles, bp, treaties, tp, actors)
     events.update(extra_events); ep.update(extra_ep)
-    derive(wars, wp, battles, bp)
+    derive(wars, wp, battles, bp, find_ongoing(wars, battles))
     expand_blocs(wp, bp, tp, ep)
     fetch_actors(wp, bp, tp, actors, ep)
     assemble(wars, wp, battles, bp, treaties, tp, actors, credits, events, ep)

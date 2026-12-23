@@ -23,6 +23,8 @@ jobs:
           python-version: '3.12'
       - name: Query Wikidata
         run: python3 build/events.py
+      - name: Check the data (stops here if a query failed or something doesn't add up)
+        run: python3 build/check_data.py --against HEAD
       - name: Commit if changed
         run: |
           git config user.name "orbis-bot"
